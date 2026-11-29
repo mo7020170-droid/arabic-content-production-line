@@ -1,0 +1,31 @@
+# Arabic Content Production Line
+
+Open-source pipeline that turns a product catalog into ready-to-review social content:
+**catalog CSV → Arabic captions → branded cards → vertical reel.**
+
+Built for right-to-left Arabic content with free tools only (Python + Pillow + ffmpeg).
+
+## What it does
+
+1. `cardgen.py` — renders a branded 1080x1350 card for any product (Arabic RTL text via Pillow with libraqm, category badge, gradient, CTA strip). Requires the Noto Sans Arabic fonts (e.g. /usr/share/fonts/truetype/noto/NotoSansArabic-Bold.ttf).
+2. `build_catalog_pack.py` — batch mode: reads a catalog CSV and generates a card plus a draft caption for every product.
+3. `build_reel.py` — turns the cards into a 1080x1920 (9:16) reel with a Ken Burns zoom and locally generated tones (no external audio).
+
+## Quick start
+
+```bash
+pip install -r requirements.txt    # Pillow
+# ffmpeg must be installed
+export CTA_PHONE=01XXXXXXXXX       # your WhatsApp order number
+python3 build_catalog_pack.py sample_catalog.csv output/
+python3 build_reel.py output/reel.mp4 output/card-01-prompts.png output/card-02-coloring.png
+```
+
+## Content rules
+
+The scripts unify Arabic digits (٠١٢٣) and strip Latin glyphs and `|` from card titles, and the reel audio is normalized (loudnorm I=-16 TP=-3, alimiter 0.7079). The rest are manual review rules, not enforced in code: no prices in captions, no result promises, every claim verified against the sold product file, CTA placement above y=1550, and human QA approval before anything ships. See docs/QA-CHECKLIST.md.
+
+## Docs
+
+- docs/VISUAL-IDENTITY.md — sizes, fonts, colors, audio spec.
+- docs/QA-CHECKLIST.md — the review checklist applied before anything ships.
