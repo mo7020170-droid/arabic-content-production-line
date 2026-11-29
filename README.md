@@ -29,3 +29,8 @@ The scripts unify Arabic digits (٠١٢٣) and strip Latin glyphs and `|` from c
 
 - docs/VISUAL-IDENTITY.md — sizes, fonts, colors, audio spec.
 - docs/QA-CHECKLIST.md — the review checklist applied before anything ships.
+
+### ملاحظة المراجعة
+- `--size WxH`: المقاس بيتحسب من العرض والطول معًا عشان النص ميخرجش بره في أي مقاس.
+- `--photo`: الصورة بتتصغر تلقائيًا وتتخطى لو مفيش مساحة كافية فوق شريط الـCTA.
+- خانة `claims` في الكتالوج: مراجعة يدوية قبل الاعتماد (مصدر مؤكد، بلا وعود نتائج، أرقام عربية).
