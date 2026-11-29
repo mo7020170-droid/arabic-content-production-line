@@ -14,7 +14,6 @@ def ard(s): return s.translate(AR_DIGITS)
 CTA_TEXT = '\u0627\u0637\u0644\u0628\u0647 \u0648\u0627\u062a\u0633\u0627\u0628 ' + CTA.translate(str.maketrans('0123456789', '٠١٢٣٤٥٦٧٨٩'))
 assert features.check('raqm'), "PIL raqm required"
 
-W, H = 1080, 1350
 FONT_BOLD = "/usr/share/fonts/truetype/noto/NotoSansArabic-Bold.ttf"
 FONT_REG = "/usr/share/fonts/truetype/noto/NotoSansArabic-Regular.ttf"
 
@@ -49,48 +48,71 @@ def main():
     p.add_argument('--badge', required=True)
     p.add_argument('--hook', required=True)
     p.add_argument('--out', required=True)
+    p.add_argument('--size', default='1080x1350', help='WxH, e.g. 1080x1350 or 1080x1080')
+    p.add_argument('--photo', default=None, help='optional product photo to embed')
     p.add_argument('--c1', default='#1c1c1e')
     p.add_argument('--c2', default='#3a3a3c')
     a = p.parse_args()
+    W, H = (int(x) for x in a.size.split('x'))
+    SC = min(W / 1080.0, H / 1350.0)  # layout scale: bounded by BOTH axes so wide/narrow sizes stay in bounds
 
     img = gradient(W, H, a.c1, a.c2)
     dr = ImageDraw.Draw(img)
 
-    badge_f = ImageFont.truetype(FONT_BOLD, 40)
-    name_f = ImageFont.truetype(FONT_BOLD, 88)
-    hook_f = ImageFont.truetype(FONT_REG, 48)
-    cta_f = ImageFont.truetype(FONT_BOLD, 52)
+    badge_f = ImageFont.truetype(FONT_BOLD, max(24, int(40 * SC)))
+    name_f = ImageFont.truetype(FONT_BOLD, max(40, int(88 * SC)))
+    hook_f = ImageFont.truetype(FONT_REG, max(24, int(48 * SC)))
+    cta_f = ImageFont.truetype(FONT_BOLD, max(28, int(52 * SC)))
 
     # badge pill (RGBA overlay so translucency works, white text on top)
     a.badge, a.name, a.hook = ard(a.badge), ard(a.name), ard(a.hook)
     bw = dr.textlength(a.badge, font=badge_f, direction='rtl', language='ar')
-    pill_w, pill_h = bw + 80, 84
-    px, py = (W - pill_w) / 2, 120
+    pill_w, pill_h = bw + int(80 * SC), int(84 * SC)
+    px, py = (W - pill_w) / 2, int(120 * SC)
     overlay = Image.new('RGBA', img.size, (0, 0, 0, 0))
     od = ImageDraw.Draw(overlay)
-    od.rounded_rectangle([px, py, px + pill_w, py + pill_h], radius=42, fill=(255, 255, 255, 46), outline=(255, 255, 255, 255), width=2)
+    od.rounded_rectangle([px, py, px + pill_w, py + pill_h], radius=int(42 * SC), fill=(255, 255, 255, 46), outline=(255, 255, 255, 255), width=2)
     img = Image.alpha_composite(img.convert('RGBA'), overlay).convert('RGB')
     dr = ImageDraw.Draw(img)
     dr.text((W / 2, py + pill_h / 2), a.badge, font=badge_f, fill='white', anchor='mm', direction='rtl', language='ar')
 
     # product name (wrapped, centered)
-    lines = wrap_rtl(dr, a.name, name_f, W - 160)
-    y = 430
+    lines = wrap_rtl(dr, a.name, name_f, W - int(160 * SC))
+    y = int(430 * SC)
     for ln in lines:
         dr.text((W / 2, y), ln, font=name_f, fill='white', anchor='mm', direction='rtl', language='ar')
-        y += 120
+        y += int(120 * SC)
 
     # hook
-    hook_lines = wrap_rtl(dr, a.hook, hook_f, W - 200)
-    y += 40
+    hook_lines = wrap_rtl(dr, a.hook, hook_f, W - int(200 * SC))
+    y += int(40 * SC)
     for ln in hook_lines:
         dr.text((W / 2, y), ln, font=hook_f, fill=(235, 235, 240), anchor='mm', direction='rtl', language='ar')
-        y += 72
+        y += int(72 * SC)
+
+    # optional product photo (rounded box between hook and CTA)
+    if a.photo:
+        ph = Image.open(a.photo).convert('RGB')
+        cta_top = H - int(230 * SC)
+        avail = cta_top - y - int(60 * SC)  # space left above the CTA strip
+        box_w = min(int(760 * SC), W - int(240 * SC))
+        box_h = min(int(420 * SC), avail)
+        if box_h >= int(180 * SC):
+            ph.thumbnail((box_w - 20, box_h - 20), Image.LANCZOS)
+            overlay = Image.new('RGBA', img.size, (0, 0, 0, 0))
+            od = ImageDraw.Draw(overlay)
+            bx, by = (W - box_w) // 2, y + int(20 * SC)
+            od.rounded_rectangle([bx, by, bx + box_w, by + box_h], radius=int(30 * SC), fill=(255, 255, 255, 255))
+            img = Image.alpha_composite(img.convert('RGBA'), overlay).convert('RGB')
+            img.paste(ph, (bx + (box_w - ph.size[0]) // 2, by + (box_h - ph.size[1]) // 2))
+            dr = ImageDraw.Draw(img)
+        else:
+            print('warn: not enough room for the photo above the CTA strip; photo skipped')
 
     # CTA strip
-    dr.rounded_rectangle([120, H - 230, W - 120, H - 110], radius=40, fill='white')
+    dr.rounded_rectangle([int(120 * SC), H - int(230 * SC), W - int(120 * SC), H - int(110 * SC)], radius=int(40 * SC), fill='white')
     c1 = hex2rgb(a.c1)
-    dr.text((W / 2, H - 170), CTA_TEXT, font=cta_f, fill=c1, anchor='mm', direction='rtl', language='ar')
+    dr.text((W / 2, H - int(170 * SC)), CTA_TEXT, font=cta_f, fill=c1, anchor='mm', direction='rtl', language='ar')
 
     img.save(a.out)
     print("saved", a.out)
