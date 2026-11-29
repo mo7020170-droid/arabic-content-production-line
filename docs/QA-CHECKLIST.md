@@ -1,0 +1,11 @@
+# Content QA checklist (apply to every output before shipping)
+
+1. Every number or claim is verified against the actual sold product file, or explicitly marked "needs verification".
+2. No result promises (never "you will sell more").
+3. Unified digit style within one output (Arabic ٠١٢٣ or Latin 123, never mixed).
+4. No prices in captions or pins.
+5. Reels: music included, big legible text, CTA above y=1550 in 9:16, audio peak around -3 dBTP, mean -18..-14 dB.
+6. Fonts: NotoSansArabic-Bold has no Latin letters and no "+" or "|" — strip them from titles.
+7. Arabic shaping via Pillow raqm with direction='rtl' — never arabic_reshaper/bidi.
+8. No publishing without the owner's explicit approval after human design review.
+9. Money or complaint comments: never reply from the brand account, escalate to the owner.
