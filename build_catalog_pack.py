@@ -51,9 +51,9 @@ def caption_for(name, kind):
 def main():
     csv_path, outdir = sys.argv[1], sys.argv[2]
     os.makedirs(outdir, exist_ok=True)
-    rows = list(csv.DictReader(open(csv_path, encoding='utf-8')))
+    rows = list(csv.DictReader(open(csv_path, encoding='utf-8')))  # optional column: claims (human-verified only)
     lines = ['# حزمة مسودات الكتالوج — مسودات بانتظار المراجعة البشرية — مولدة أوتوماتيك من الكتالوج',
-             'القواعد: بلا أسعار، بلا وعود، أرقام عربية، CTA واتساب (رقمك). أي تفصيلة من عنوان المنتج تحتاج تحقق من الملف المباع قبل النشر.', '']
+             'القواعد: بلا أسعار، بلا وعود، أرقام عربية، CTA واتساب (رقمك). خانة claims في الكتالوج: مراجعة يدوية قبل الاعتماد (مصدر مؤكد، بلا وعود نتائج، أرقام عربية). أي تفصيلة من عنوان المنتج تحتاج تحقق من الملف المباع قبل النشر.', '']
     for i, r in enumerate(rows, 1):
         name, kind = r['product'].strip(), None
         kind = classify(name)
@@ -65,6 +65,9 @@ def main():
                         '--name', title, '--badge', badge, '--hook', hook_img,
                         '--out', out_png, '--c1', c1, '--c2', c2], check=True)
         hook, body = caption_for(name, kind)
+        claims = (r.get('claims') or '').strip().translate(AR_DIGITS)  # أرقام عربية إجباري
+        if claims:
+            body = body.rstrip() + ' ' + claims
         lines.append(f'## {i}) {title}')
         lines.append(f'هوك: {hook}')
         lines.append(f'كابشن: {body}')
