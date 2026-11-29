@@ -2,3 +2,4 @@ __pycache__/
 *.pyc
 catalog-*.csv
 output/
+.pytest_cache/
