@@ -35,3 +35,34 @@ def test_main_clean_file_returns_zero(tmp_path, capsys):
     out = capsys.readouterr().out
     assert code == 0
     assert 'flagged lines' not in out
+
+def test_baseline_written_then_unchanged_is_not_a_regression(tmp_path, capsys):
+    import caption_lint
+    caps = tmp_path / 'captions.txt'
+    caps.write_text('الكتاب بـ ١٠٠ جنيه\nعينة مجانية. #فيديو\n', encoding='utf-8')
+    base = tmp_path / 'base.json'
+    assert caption_lint.main(str(caps), write_baseline=str(base)) == 0
+    capsys.readouterr()
+    code = caption_lint.main(str(caps), baseline=str(base))
+    assert code == 1  # a flagged caption still fails the lint
+    assert 'regressions: none' in capsys.readouterr().out
+
+def test_worse_numbers_are_a_regression(tmp_path, capsys):
+    import caption_lint
+    base = tmp_path / 'base.json'
+    base.write_text('{"captions": 2, "clean": 2, "rules": {"price_or_discount": 0, "latin_digits": 0, "result_promise": 0, "too_many_hashtags": 0}}', encoding='utf-8')
+    caps = tmp_path / 'captions.txt'
+    caps.write_text('عينة مجانية. #فيديو\nالكتاب بـ ١٠٠ جنيه\n', encoding='utf-8')
+    assert caption_lint.main(str(caps), baseline=str(base)) == 1
+    out = capsys.readouterr().out
+    assert 'price_or_discount: 0 -> 1' in out
+    assert 'clean_captions: 2 -> 1' in out
+
+def test_better_numbers_are_not_a_regression(tmp_path, capsys):
+    import caption_lint
+    base = tmp_path / 'base.json'
+    base.write_text('{"captions": 2, "clean": 1, "rules": {"price_or_discount": 1, "latin_digits": 0, "result_promise": 0, "too_many_hashtags": 0}}', encoding='utf-8')
+    caps = tmp_path / 'captions.txt'
+    caps.write_text('عينة مجانية. #فيديو\nنص تاني نضيف\n', encoding='utf-8')
+    assert caption_lint.main(str(caps), baseline=str(base)) == 0
+    assert 'regressions: none' in capsys.readouterr().out
