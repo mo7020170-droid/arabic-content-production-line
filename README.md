@@ -33,7 +33,7 @@ The scripts unify Arabic digits (٠١٢٣) and strip Latin glyphs and `|` from c
 
 ## Checks
 
-`python contrast_check.py` checks the card palettes for readable contrast (WCAG ratio 4.5 or more). `python caption_lint.py captions.txt` flags prices, Latin digits, result promises and more than five hashtags, and names the flagged line. Run it with `--write-baseline b.json` to record today's numbers, then with `--baseline b.json` on the next batch: it prints `regressions:` and fails if any rule got worse or fewer captions came out clean. `python -m pytest -q` runs the tests (needs `pytest`). `./check.sh` runs all of them in one go and exits non-zero if anything fails. None of them replaces the manual review above.
+`python contrast_check.py` checks the card palettes for readable contrast (WCAG ratio 4.5 or more). `python caption_lint.py captions.txt` flags prices, Latin digits, result promises and more than five hashtags, and names the flagged line. Run it with `--write-baseline b.json` to record today's numbers, then with `--baseline b.json` on the next batch: it prints `regressions:` and fails if any rule got worse or fewer captions came out clean. `python -m pytest -q` runs the tests (needs `pytest`). `./check.sh` runs all of them in one go and exits non-zero if anything fails. `python font_coverage.py "نص"` lists characters the card font cannot draw (they would show as boxes). `cardgen.py` now measures the name and hook with `fit_text.py` and shrinks them to fit above the CTA strip. None of them replaces the manual review above.
 
 ### ملاحظة المراجعة
 - `--size WxH`: المقاس بيتحسب من العرض والطول معًا عشان النص ميخرجش بره في أي مقاس.

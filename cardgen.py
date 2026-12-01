@@ -4,6 +4,7 @@
 import argparse
 import os
 from PIL import Image, ImageDraw, ImageFont, features
+import fit_text
 
 import sys as _sys
 CTA = os.environ.get('CTA_PHONE')
@@ -31,16 +32,7 @@ def gradient(w, h, c1, c2):
     return img
 
 def wrap_rtl(draw, text, font, max_w):
-    words, lines, cur = text.split(), [], ""
-    for w_ in words:
-        trial = (cur + " " + w_).strip()
-        if draw.textlength(trial, font=font, direction='rtl', language='ar') <= max_w:
-            cur = trial
-        else:
-            if cur: lines.append(cur)
-            cur = w_
-    if cur: lines.append(cur)
-    return lines
+    return fit_text.wrap(draw, text, font, max_w)
 
 def main():
     p = argparse.ArgumentParser()
@@ -60,8 +52,6 @@ def main():
     dr = ImageDraw.Draw(img)
 
     badge_f = ImageFont.truetype(FONT_BOLD, max(24, int(40 * SC)))
-    name_f = ImageFont.truetype(FONT_BOLD, max(40, int(88 * SC)))
-    hook_f = ImageFont.truetype(FONT_REG, max(24, int(48 * SC)))
     cta_f = ImageFont.truetype(FONT_BOLD, max(28, int(52 * SC)))
 
     # badge pill (RGBA overlay so translucency works, white text on top)
@@ -76,19 +66,29 @@ def main():
     dr = ImageDraw.Draw(img)
     dr.text((W / 2, py + pill_h / 2), a.badge, font=badge_f, fill='white', anchor='mm', direction='rtl', language='ar')
 
-    # product name (wrapped, centered)
-    lines = wrap_rtl(dr, a.name, name_f, W - int(160 * SC))
-    y = int(430 * SC)
-    for ln in lines:
-        dr.text((W / 2, y), ln, font=name_f, fill='white', anchor='mm', direction='rtl', language='ar')
-        y += int(120 * SC)
+    # name + hook: measure the block and fit it between the badge and the CTA strip
+    name_w, hook_w = W - int(160 * SC), W - int(200 * SC)
+    budget = (H - int(230 * SC)) - int(430 * SC) - int(40 * SC)
+    scale, name_size, hook_size = fit_text.fit_scale(
+        dr, a.name, a.hook, FONT_BOLD, FONT_REG,
+        max(40, int(88 * SC)), max(24, int(48 * SC)), name_w, hook_w, 0.35, budget)
+    name_f = ImageFont.truetype(FONT_BOLD, name_size)
+    hook_f = ImageFont.truetype(FONT_REG, hook_size)
+    print(f'fit: scale {scale:.2f} name {name_size} hook {hook_size} budget {budget}')
 
-    # hook
-    hook_lines = wrap_rtl(dr, a.hook, hook_f, W - int(200 * SC))
-    y += int(40 * SC)
-    for ln in hook_lines:
+    y = int(430 * SC)
+    n_gap = max(2, int(name_size * 0.35))
+    for ln in fit_text.wrap(dr, a.name, name_f, name_w):
+        h = fit_text.line_height(dr, ln, name_f)
+        dr.text((W / 2, y), ln, font=name_f, fill='white', anchor='mm', direction='rtl', language='ar')
+        y += h + n_gap
+
+    y += int(20 * SC)
+    h_gap = max(2, int(hook_size * 0.35))
+    for ln in fit_text.wrap(dr, a.hook, hook_f, hook_w):
+        h = fit_text.line_height(dr, ln, hook_f)
         dr.text((W / 2, y), ln, font=hook_f, fill=(235, 235, 240), anchor='mm', direction='rtl', language='ar')
-        y += int(72 * SC)
+        y += h + h_gap
 
     # optional product photo (rounded box between hook and CTA)
     if a.photo:
