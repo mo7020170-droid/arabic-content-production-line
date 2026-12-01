@@ -29,6 +29,11 @@ The scripts unify Arabic digits (٠١٢٣) and strip Latin glyphs and `|` from c
 
 - docs/VISUAL-IDENTITY.md — sizes, fonts, colors, audio spec.
 - docs/QA-CHECKLIST.md — the review checklist applied before anything ships.
+- docs/ADD-A-TEMPLATE.md — add a new product type in 5 steps.
+
+## Checks
+
+`python contrast_check.py` checks the card palettes for readable contrast (WCAG ratio 4.5 or more). `python caption_lint.py captions.txt` flags prices, Latin digits, result promises and more than five hashtags, and names the flagged line. `python -m pytest -q` runs the tests (needs `pytest`). None of them replaces the manual review above.
 
 ### ملاحظة المراجعة
 - `--size WxH`: المقاس بيتحسب من العرض والطول معًا عشان النص ميخرجش بره في أي مقاس.
