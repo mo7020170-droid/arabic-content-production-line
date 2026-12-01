@@ -9,3 +9,5 @@ A "kind" is a product type (coloring, prompts, course). Each kind needs a palett
 5. **Test and look.** Add a case to `tests/test_catalog.py`, run `python -m pytest -q`, build a pack from `sample_catalog.csv`, and open the cards. Look at each card before using it.
 
 Rules that still apply: no unverified claims or result promises in captions, Arabic digits everywhere, and a placeholder phone like `01XXXXXXXXX` in anything you commit.
+
+- `python remove_bg.py in.jpg out.png` removes a photo background locally with rembg (free). Check the edges by eye.
