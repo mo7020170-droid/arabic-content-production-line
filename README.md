@@ -42,3 +42,5 @@ The scripts unify Arabic digits (٠١٢٣) and strip Latin glyphs and `|` from c
 
 ### التبعيات الخارجية
 - Manim وMotion Canvas: رخصة MIT مفتوحة.
+
+`python remove_bg.py in.jpg out.png` removes a photo background and saves a transparent PNG. It needs `pip install rembg` (MIT, optional, not in requirements.txt). Check the edges by eye on every real product photo before using it.
