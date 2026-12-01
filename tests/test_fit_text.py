@@ -19,19 +19,30 @@ def test_wrap_respects_width():
 
 def test_long_text_gets_a_smaller_size_than_short_text():
     dr = _draw()
-    short = fit_text.fit_scale(dr, "هوكات", "سطر قصير", FONT_B, FONT_R, 88, 48, 920, 880, 0.35, 300)
-    long = fit_text.fit_scale(dr, "حزمة الهوكات الجاهزة للفيديوهات القصيرة على المتجر الرقمي", "سطر طويل جدًا بيشرح كل حاجة عن الحزمة واللي جواها بالتفصيل", FONT_B, FONT_R, 88, 48, 920, 880, 0.35, 300)
+    short = fit_text.fit_scale(dr, "هوكات", "سطر قصير", FONT_B, FONT_R, 88, 48, 920, 880, 0.12, 300, 40)
+    long = fit_text.fit_scale(dr, "حزمة الهوكات الجاهزة للفيديوهات القصيرة على المتجر الرقمي", "سطر طويل جدًا بيشرح كل حاجة عن الحزمة واللي جواها بالتفصيل", FONT_B, FONT_R, 88, 48, 920, 880, 0.12, 300, 40)
     assert long[1] < short[1]
 
 def test_fitted_block_fits_the_budget():
     dr = _draw()
     name = "حزمة الهوكات الجاهزة للفيديوهات القصيرة على المتجر الرقمي"
     hook = "سطر طويل جدًا بيشرح كل حاجة عن الحزمة واللي جواها بالتفصيل الممل"
-    scale, n_size, h_size = fit_text.fit_scale(dr, name, hook, FONT_B, FONT_R, 88, 48, 920, 880, 0.35, 690)
+    scale, n_size, h_size, fitted = fit_text.fit_scale(dr, name, hook, FONT_B, FONT_R, 88, 48, 920, 880, 0.12, 690, 40)
     n_font = fit_text.ImageFont.truetype(FONT_B, n_size)
     h_font = fit_text.ImageFont.truetype(FONT_R, h_size)
-    n_gap, h_gap = int(n_size * 0.35), int(h_size * 0.35)
+    n_gap, h_gap = int(n_size * 0.12), int(h_size * 0.12)
     total = (fit_text.block_height(dr, fit_text.wrap(dr, name, n_font, 920), n_font, n_gap)
-             + int(n_size * 0.35)
+             + 40
              + fit_text.block_height(dr, fit_text.wrap(dr, hook, h_font, 880), h_font, h_gap))
-    assert total <= 690
+    assert fitted and total <= 690
+
+def test_impossible_text_reports_not_fitted():
+    dr = _draw()
+    huge = " ".join(["كلمة"] * 200)
+    scale, n_size, h_size, fitted = fit_text.fit_scale(dr, huge, huge, FONT_B, FONT_R, 88, 48, 920, 880, 0.12, 300, 40)
+    assert fitted is False
+
+def test_line_height_is_fixed_per_font():
+    font = fit_text.ImageFont.truetype(FONT_R, 48)
+    ascent, descent = font.getmetrics()
+    assert fit_text.line_height(font) == ascent + descent

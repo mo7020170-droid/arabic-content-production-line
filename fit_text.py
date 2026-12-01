@@ -24,14 +24,15 @@ def wrap(draw, text, font, max_w):
         lines.append(cur)
     return lines
 
-def line_height(draw, line, font):
-    box = draw.textbbox((0, 0), line, font=font, **RTL)
-    return box[3] - box[1]
+def line_height(font):
+    """Fixed line height for the font (ascent + descent), so every line takes the same room."""
+    ascent, descent = font.getmetrics()
+    return ascent + descent
 
 def block_height(draw, lines, font, gap):
     if not lines:
         return 0
-    return sum(line_height(draw, ln, font) for ln in lines) + gap * (len(lines) - 1)
+    return line_height(font) * len(lines) + gap * (len(lines) - 1)
 
 def fits(draw, text, font, max_w, budget, gap):
     """True when every word fits the width and the wrapped block fits the height budget."""
@@ -40,12 +41,14 @@ def fits(draw, text, font, max_w, budget, gap):
     return block_height(draw, wrap(draw, text, font, max_w), font, gap) <= budget
 
 def fit_scale(draw, name, hook, name_path, hook_path, name_max, hook_max,
-              name_w, hook_w, gap_ratio, budget, low=0.25, high=1.0, steps=30):
-    """Largest common scale for the name and hook sizes where name + gap + hook fits the budget.
+              name_w, hook_w, gap_ratio, budget, between, low=0.25, high=1.0, steps=30):
+    """Largest common scale for the name and hook sizes where name + between + hook fits the budget.
 
-    Returns (scale, name_size, hook_size). Sizes keep their ratio, so the design stays consistent.
+    `between` is the fixed space in pixels between the name block and the hook block.
+    Returns (scale, name_size, hook_size, fitted). Sizes keep their ratio, so the design stays consistent.
+    `fitted` is False when even the smallest scale does not fit: the caller must warn, never stay silent.
     """
-    best = (low, max(10, int(name_max * low)), max(10, int(hook_max * low)))
+    best = (low, max(10, int(name_max * low)), max(10, int(hook_max * low)), False)
 
     def ok(scale):
         n_size, h_size = max(10, int(name_max * scale)), max(10, int(hook_max * scale))
@@ -54,10 +57,10 @@ def fit_scale(draw, name, hook, name_path, hook_path, name_max, hook_max,
         if not fits(draw, name, n_font, name_w, budget, n_gap):
             return None
         n_h = block_height(draw, wrap(draw, name, n_font, name_w), n_font, n_gap)
-        left = budget - n_h - int(n_size * gap_ratio)
+        left = budget - n_h - between
         if not fits(draw, hook, h_font, hook_w, left, h_gap):
             return None
-        return (scale, n_size, h_size)
+        return (scale, n_size, h_size, True)
 
     lo, hi = low, high
     for _ in range(steps):

@@ -2,6 +2,7 @@
 # Run every automated check in this repo in one go. Exit 0 only when all of them pass.
 # Usage: ./check.sh [captions.txt]     (defaults to sample_captions.txt)
 set -u
+# Needs: pip install -r requirements.txt -r requirements-dev.txt
 captions="${1:-sample_captions.txt}"
 fail=0
 echo "== pytest =="

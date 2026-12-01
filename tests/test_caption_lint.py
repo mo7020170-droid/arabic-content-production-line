@@ -66,3 +66,16 @@ def test_better_numbers_are_not_a_regression(tmp_path, capsys):
     caps.write_text('عينة مجانية. #فيديو\nنص تاني نضيف\n', encoding='utf-8')
     assert caption_lint.main(str(caps), baseline=str(base)) == 0
     assert 'regressions: none' in capsys.readouterr().out
+
+def test_le_inside_a_word_is_not_a_price():
+    assert lint('Example and Google tips for beginners') == []
+
+def test_le_as_a_currency_is_a_price():
+    assert 'price_or_discount' in lint('الكتاب بـ 100 LE')
+
+def test_arabic_prices_word_is_flagged():
+    assert 'price_or_discount' in lint('شوف الأسعار في الرابط')
+
+def test_plain_percentage_is_not_a_price_but_discount_is():
+    assert 'price_or_discount' not in lint('٧٠٪ من المشاهدين بيكملوا الفيديو')
+    assert 'price_or_discount' in lint('خصم ٢٠٪ النهارده')

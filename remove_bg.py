@@ -4,7 +4,10 @@ Uses rembg (MIT). First run downloads a ~176 MB model. Usage: python3 remove_bg.
 The result still needs a visual check: edges around hair, glass and shadows can be rough."""
 import sys
 from PIL import Image
-from rembg import remove
+try:
+    from rembg import remove
+except ImportError:
+    sys.exit('rembg is not installed. Run: pip install rembg')
 
 def main(src, dst):
     out = remove(Image.open(src).convert('RGB'))

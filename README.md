@@ -33,7 +33,7 @@ The scripts unify Arabic digits (٠١٢٣) and strip Latin glyphs and `|` from c
 
 ## Checks
 
-`python contrast_check.py` checks the card palettes for readable contrast (WCAG ratio 4.5 or more). `python caption_lint.py captions.txt` flags prices, Latin digits, result promises and more than five hashtags, and names the flagged line. Run it with `--write-baseline b.json` to record today's numbers, then with `--baseline b.json` on the next batch: it prints `regressions:` and fails if any rule got worse or fewer captions came out clean. `python -m pytest -q` runs the tests (needs `pytest`). `./check.sh` runs all of them in one go and exits non-zero if anything fails. `python font_coverage.py "نص"` lists characters the card font cannot draw (they would show as boxes). `cardgen.py` now measures the name and hook with `fit_text.py` and shrinks them to fit above the CTA strip. None of them replaces the manual review above.
+`python contrast_check.py` checks the card palettes for readable contrast (WCAG ratio 4.5 or more). `python caption_lint.py captions.txt` flags prices, Latin digits, result promises and more than five hashtags, and names the flagged line. Run it with `--write-baseline b.json` to record today's numbers, then with `--baseline b.json` on the next batch: it prints `regressions:` and lists any rule that got worse or any drop in clean captions. The exit code is 1 when any caption is flagged or a regression is found, and 0 only when every caption is clean. Plain percentages are not flagged (educational captions use them); discounts are caught through the word «خصم». `python -m pytest -q` runs the tests (needs `pip install -r requirements-dev.txt`). `./check.sh` runs all of them in one go and exits non-zero if anything fails. `python font_coverage.py "نص"` lists characters the card font cannot draw (they would show as boxes). `cardgen.py` now measures the name and hook with `fit_text.py` and shrinks them to fit above the CTA strip. None of them replaces the manual review above.
 
 ### ملاحظة المراجعة
 - `--size WxH`: المقاس بيتحسب من العرض والطول معًا عشان النص ميخرجش بره في أي مقاس.
@@ -41,6 +41,6 @@ The scripts unify Arabic digits (٠١٢٣) and strip Latin glyphs and `|` from c
 - خانة `claims` في الكتالوج: مراجعة يدوية قبل الاعتماد (مصدر مؤكد، بلا وعود نتائج، أرقام عربية).
 
 ### التبعيات الخارجية
-- Manim وMotion Canvas: رخصة MIT مفتوحة.
+- Pillow (مطلوب)، pytest وfonttools للاختبارات (`requirements-dev.txt`)، rembg اختياري لـ `remove_bg.py` (رخصة MIT).
 
 `python remove_bg.py in.jpg out.png` removes a photo background and saves a transparent PNG. It needs `pip install rembg` (MIT, optional, not in requirements.txt). Check the edges by eye on every real product photo before using it.

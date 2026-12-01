@@ -6,10 +6,13 @@ Usage:
   python3 caption_lint.py captions.txt --write-baseline b.json # record today's numbers as the reference
   python3 caption_lint.py captions.txt --baseline b.json       # lint, and fail if any number got worse
 A regression is a rule flagged more often than in the reference, or fewer clean captions.
+Exit code: 1 when any caption is flagged or any regression is found, 0 only when every caption is clean.
+Plain percentages (for example "70% of viewers") are NOT flagged: educational captions use them.
+Discounts are flagged through the word "خصم". Review any percentage claim by hand.
 """
 import json, re, sys
 
-PRICE = re.compile(r'(جنيه|ج\.م|EGP|LE\b|\$|USD|دولار|سعر|بس\s*\d|خصم|%|٪)', re.I)
+PRICE = re.compile(r'(جنيه|ج\.م|EGP|(?<![A-Za-z])LE(?![A-Za-z])|\$|USD|دولار|سعر|أسعار|اسعار|الأسعار|الاسعار|بس\s*\d|خصم)', re.I)
 LATIN_DIGITS = re.compile(r'[0-9]')
 PROMISE = re.compile(r'(مضمون|هتكسب|هتربح|أرباح|ربح مضمون|نتيجة مضمونة)')
 RULES = ('price_or_discount', 'latin_digits', 'result_promise', 'too_many_hashtags')
