@@ -12,7 +12,10 @@ if not CTA:
     _sys.exit('CTA_PHONE environment variable is required (your WhatsApp order number, e.g. 01XXXXXXXXX)')
 AR_DIGITS = str.maketrans('0123456789', '٠١٢٣٤٥٦٧٨٩')
 def ard(s): return s.translate(AR_DIGITS)
-CTA_TEXT = '\u0627\u0637\u0644\u0628\u0647 \u0648\u0627\u062a\u0633\u0627\u0628 ' + CTA.translate(str.maketrans('0123456789', '٠١٢٣٤٥٦٧٨٩'))
+# CTA strip text: override with CTA_TEXT when the card is not a product order card
+# (e.g. the template promo pack uses the app's own CTA).
+CTA_TEXT = os.environ.get('CTA_TEXT') or ('\u0627\u0637\u0644\u0628\u0647 \u0648\u0627\u062a\u0633\u0627\u0628 '
+    + CTA.translate(str.maketrans('0123456789', '٠١٢٣٤٥٦٧٨٩')))
 assert features.check('raqm'), "PIL raqm required"
 
 FONT_BOLD = "/usr/share/fonts/truetype/noto/NotoSansArabic-Bold.ttf"
