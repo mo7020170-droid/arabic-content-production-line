@@ -20,7 +20,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 HASHTAGS = '#منشوري #قوالب_سوشيال #تصميم_بوستات'
 APP_LINK = 'https://qalbi-dev-v3.surge.sh'
-DEFAULT_CTA = 'عايزنا نعملها لك واتساب '
+DEFAULT_CTA = 'عايزنا نعملها لك '
 PRICE_WORDS = re.compile(r'(جنيه|ج\.م|EGP|سعر|أسعار|اسعار|خصم|تخفيض)')
 
 
