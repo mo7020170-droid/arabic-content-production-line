@@ -68,7 +68,7 @@ def caption(t):
     return hook, body, HASHTAGS
 
 
-def build(template_dir, outdir):
+def build(template_dir, outdir, size='1080x1350'):
     t = load_template(template_dir)
     os.makedirs(outdir, exist_ok=True)
     ci = card_inputs(t)
@@ -78,7 +78,7 @@ def build(template_dir, outdir):
     env.setdefault('CTA_TEXT', DEFAULT_CTA + phone.translate(str.maketrans('0123456789', '٠١٢٣٤٥٦٧٨٩')))
     subprocess.run([sys.executable, os.path.join(HERE, 'cardgen.py'),
                     '--name', ci['name'], '--badge', ci['badge'], '--hook', ci['hook'],
-                    '--out', card, '--c1', ci['c1'], '--c2', ci['c2']], check=True, env=env)
+                    '--out', card, '--c1', ci['c1'], '--c2', ci['c2'], '--size', size], check=True, env=env)
     hook, body, tags = caption(t)
     with open(os.path.join(outdir, 'caption.txt'), 'w', encoding='utf-8') as f:
         f.write((f'{hook}.\n\n' if hook else '') + f'{body} {tags}\n')
@@ -103,15 +103,16 @@ def main():
     ap.add_argument('source', help='template dir, or templates root with --all')
     ap.add_argument('outdir')
     ap.add_argument('--all', action='store_true', help='every template folder under source')
+    ap.add_argument('--size', default='1080x1350', help='card size WxH (e.g. 1080x1350 post, 1080x1920 story)')
     a = ap.parse_args()
     if a.all:
         ids = sorted(d for d in os.listdir(a.source)
                      if os.path.isfile(os.path.join(a.source, d, 'fields.json')))
         for i in ids:
-            build(os.path.join(a.source, i), os.path.join(a.outdir, i))
+            build(os.path.join(a.source, i), os.path.join(a.outdir, i), a.size)
         print(f'done: {len(ids)} templates -> {a.outdir}')
     else:
-        build(a.source, a.outdir)
+        build(a.source, a.outdir, a.size)
 
 
 if __name__ == '__main__':
