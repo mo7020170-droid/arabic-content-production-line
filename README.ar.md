@@ -10,6 +10,9 @@
 1. `cardgen.py` — بيرسم كارت 1080x1350 لأي منتج (نص عربي بـPillow مع libraqm، شارة نوع المنتج، تدرج لوني، شريط CTA). محتاج خطوط Noto Sans Arabic (مثال: /usr/share/fonts/truetype/noto/NotoSansArabic-Bold.ttf).
 2. `build_catalog_pack.py` — وضع الدفعة: بيقرا ملف الكتالوج وبيطلع كارت وكابشن مسودة لكل منتج.
 3. `build_reel.py` — بيحول الكروت لريل 1080x1920 بحركة Ken Burns ونغمات متولدة محليًا (من غير أي عينات خارجية).
+4. `template_pack.py` — بيحوّل قالب منشوري لحزمة جاهزة (كارت + كابشن) بألوان القالب، باللوجو واسم التطبيق، وبزرار من غير أي رقم.
+5. `check_cards.py` — فحص آلي للكروت بعد التوليد: المقاس، كارت فاضي، شريط الزرار مرسوم ومش لازق في الحافة، نص متقص، وكابشن فيه سعر/رقم/وعد.
+6. `template_names.py` — أسماء التصنيفات بشكل واحد في كل القوالب (`--check` يعرض، `--fix` يصلح).
 
 ## التشغيل
 
@@ -19,6 +22,15 @@ export CTA_PHONE=01XXXXXXXXX
 python3 build_catalog_pack.py sample_catalog.csv output/
 python3 build_reel.py output/reel.mp4 output/card-01-prompts.png output/card-02-coloring.png
 ```
+
+## فحص قبل المراجعة
+
+```bash
+python3 check_cards.py output/ --size 1080x1350   # كروت البوست
+python3 check_cards.py output/story --size 1080x1920 --min-cta-bottom 200   # الستوري
+```
+
+أي كارت بيفشل، الرسالة بتقول السبب بالعربي. الفحص مش بديل عن المراجعة بالعين، هو بس بيمنع الأخطاء الميكانيكية توصل للمراجعة.
 
 ## قواعد المحتوى
 

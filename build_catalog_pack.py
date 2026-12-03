@@ -63,7 +63,7 @@ def main():
         out_png = os.path.join(outdir, f'card-{i:02d}-{kind}.png')
         subprocess.run(['python3', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'cardgen.py'),
                         '--name', title, '--badge', badge, '--hook', hook_img,
-                        '--out', out_png, '--c1', c1, '--c2', c2], check=True)
+                        '--out', out_png, '--c1', c1, '--c2', c2, '--allow-digits'], check=True)
         hook, body = caption_for(name, kind)
         claims = (r.get('claims') or '').strip().translate(AR_DIGITS)  # أرقام عربية إجباري
         if claims:

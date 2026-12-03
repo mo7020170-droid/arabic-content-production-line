@@ -17,10 +17,14 @@ import re
 import subprocess
 import sys
 
+import template_names
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 HASHTAGS = '#منشوري #قوالب_سوشيال #تصميم_بوستات'
 APP_LINK = 'https://qalbi-dev-v3.surge.sh'
-DEFAULT_CTA = 'عايزنا نعملها لك '
+# Promo cards carry the app's own CTA text and NEVER a phone number:
+# a number burned into a public image gets scraped and reused.
+DEFAULT_CTA = 'عايزنا نعملها لك'
 PRICE_WORDS = re.compile(r'(جنيه|ج\.م|EGP|سعر|أسعار|اسعار|خصم|تخفيض)')
 
 
@@ -39,7 +43,8 @@ def load_template(template_dir):
         'headline': (st.get('headline') or '').strip(),
         'subline': (st.get('subline') or '').strip(),
         'cta': (st.get('cta') or '').strip(),
-        'category': (d.get('category') or '').strip(),
+        # one canonical name per category, so the badge reads the same on every card
+        'category': template_names.canonical_category(d.get('category') or '') or (d.get('category') or '').strip(),
         'accent': _hex(colors.get('accent', [196, 40, 40])),
         'ink': _hex(colors.get('ink', [60, 25, 15])),
     }
@@ -68,17 +73,22 @@ def caption(t):
     return hook, body, HASHTAGS
 
 
-def build(template_dir, outdir, size='1080x1350'):
+def build(template_dir, outdir, size='1080x1350', logo=None, brand='منشوري', cta_pad=0, center_bias=0.25):
     t = load_template(template_dir)
     os.makedirs(outdir, exist_ok=True)
     ci = card_inputs(t)
     card = os.path.join(outdir, 'card.png')
     env = dict(os.environ)
-    phone = os.environ.get('CTA_PHONE', '')
-    env.setdefault('CTA_TEXT', DEFAULT_CTA + phone.translate(str.maketrans('0123456789', '٠١٢٣٤٥٦٧٨٩')))
-    subprocess.run([sys.executable, os.path.join(HERE, 'cardgen.py'),
-                    '--name', ci['name'], '--badge', ci['badge'], '--hook', ci['hook'],
-                    '--out', card, '--c1', ci['c1'], '--c2', ci['c2'], '--size', size], check=True, env=env)
+    env['CTA_TEXT'] = DEFAULT_CTA  # override any CTA_PHONE in the environment
+    cmd = [sys.executable, os.path.join(HERE, 'cardgen.py'),
+           '--name', ci['name'], '--badge', ci['badge'], '--hook', ci['hook'],
+           '--out', card, '--c1', ci['c1'], '--c2', ci['c2'], '--size', size,
+           '--cta-pad', str(cta_pad), '--center-bias', str(center_bias)]
+    if brand:
+        cmd += ['--brand', brand]
+    if logo:
+        cmd += ['--logo', logo]
+    subprocess.run(cmd, check=True, env=env)
     hook, body, tags = caption(t)
     with open(os.path.join(outdir, 'caption.txt'), 'w', encoding='utf-8') as f:
         f.write((f'{hook}.\n\n' if hook else '') + f'{body} {tags}\n')
@@ -104,15 +114,20 @@ def main():
     ap.add_argument('outdir')
     ap.add_argument('--all', action='store_true', help='every template folder under source')
     ap.add_argument('--size', default='1080x1350', help='card size WxH (e.g. 1080x1350 post, 1080x1920 story)')
+    ap.add_argument('--logo', default=None, help='brand logo png drawn as a circle at the top of the card')
+    ap.add_argument('--brand', default='منشوري', help='app name next to the logo (empty string = no brand row)')
+    ap.add_argument('--cta-pad', type=int, default=0, help='raise the CTA strip off the bottom edge (story reply bar)')
+    ap.add_argument('--center-bias', type=float, default=0.25, help='0 = text under the badge, 0.5 = centred (use for stories)')
     a = ap.parse_args()
     if a.all:
         ids = sorted(d for d in os.listdir(a.source)
                      if os.path.isfile(os.path.join(a.source, d, 'fields.json')))
         for i in ids:
-            build(os.path.join(a.source, i), os.path.join(a.outdir, i), a.size)
+            build(os.path.join(a.source, i), os.path.join(a.outdir, i), a.size,
+                  logo=a.logo, brand=a.brand, cta_pad=a.cta_pad, center_bias=a.center_bias)
         print(f'done: {len(ids)} templates -> {a.outdir}')
     else:
-        build(a.source, a.outdir, a.size)
+        build(a.source, a.outdir, a.size, logo=a.logo, brand=a.brand, cta_pad=a.cta_pad, center_bias=a.center_bias)
 
 
 if __name__ == '__main__':
