@@ -9,6 +9,7 @@
 # الرقم بيتحول لمعدل بت للفيديو من مدة الملف، والصوت ثابت ٩٦ كيلو.
 import argparse
 import json
+import os
 import subprocess
 import sys
 from PIL import Image
@@ -16,7 +17,7 @@ from PIL import Image
 W, H, FPS, SEC_PER_CARD = 1080, 1920, 30, 3
 AUDIO_KBPS = 96
 SAFETY = 0.92      # هامش أمان: الـx264 بيعلى شوية عن الرقم المطلوب
-MIN_VIDEO_KBPS = 200
+MIN_VIDEO_KBPS = 60   # أقل معدل بيشتغل بيه x264 من غير ما الصورة تتفكك
 
 
 def video_bitrate_for(target_mb, duration_s, audio_kbps=AUDIO_KBPS, safety=SAFETY):
@@ -40,7 +41,10 @@ def duration_of(path):
 
 
 def rate_flags(kbps):
-    return ['-b:v', f'{kbps}k', '-maxrate', f'{int(kbps * 1.5)}k', '-bufsize', f'{int(kbps * 2)}k']
+    # maxrate = b:v نفسه، والـhrd cbr: التجربة وضّحت إن x264 بيتعدى الرقم المطلوب
+    # بحوالي ٤٠٪ لو maxrate سايب — والنتيجة ملف أكبر من السقف اللي وعدنا بيه.
+    return ['-b:v', f'{kbps}k', '-maxrate', f'{int(kbps)}k', '-bufsize', f'{int(kbps * 2)}k',
+            '-x264-params', 'nal-hrd=cbr:force-cfr=1']
 
 
 def kb_frames(path, n):
@@ -107,6 +111,18 @@ def reencode(out, src, target_mb, max_height=None):
            + rate_flags(kbps) +
            ['-c:a', 'aac', '-b:a', f'{AUDIO_KBPS}k', '-movflags', '+faststart', out])
     rc = subprocess.run(cmd, stderr=subprocess.DEVNULL).returncode
+    if rc != 0:
+        return rc
+    # تحقق فعلي: لو الملف طلع فوق السقف، جرّب مرة واحدة بمعدل أقل بنسبة الفرق.
+    got = os.path.getsize(out) / (1024 * 1024)
+    if got > target_mb * 1.02:
+        scaled = max(MIN_VIDEO_KBPS, int(kbps * (target_mb / got) * 0.95))
+        print(f'adjusting: {got:.2f}MB > {target_mb}MB, retrying at {scaled}k', file=sys.stderr)
+        cmd2 = (['ffmpeg', '-y', '-i', src] + vf +
+                ['-c:v', 'libx264', '-preset', 'medium', '-pix_fmt', 'yuv420p']
+                + rate_flags(scaled) +
+                ['-c:a', 'aac', '-b:a', f'{AUDIO_KBPS}k', '-movflags', '+faststart', out])
+        rc = subprocess.run(cmd2, stderr=subprocess.DEVNULL).returncode
     return rc
 
 
