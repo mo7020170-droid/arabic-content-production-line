@@ -30,6 +30,9 @@ The scripts unify Arabic digits (٠١٢٣) and strip Latin glyphs and `|` from c
 - docs/VISUAL-IDENTITY.md — sizes, fonts, colors, audio spec.
 - docs/QA-CHECKLIST.md — the review checklist applied before anything ships.
 - docs/ADD-A-TEMPLATE.md — add a new product type in 5 steps.
+- docs/APPROVALS.md — how a file gets fingerprinted and signed off by a named person.
+- docs/LEDGER.md — the one task ledger, its states, and what it does and does not record.
+- docs/NOT-BUILDING.md — what we deliberately do not build, with the reason and the condition that would reopen each item.
 
 ## Checks
 
