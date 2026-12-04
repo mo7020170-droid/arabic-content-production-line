@@ -5,6 +5,7 @@ set -u
 # Needs: pip install -r requirements.txt -r requirements-dev.txt
 captions="${1:-sample_captions.txt}"
 cards="${2:-}"
+approved="${3:-}"
 fail=0
 echo "== pytest =="
 python3 -m pytest -q || fail=1
@@ -15,6 +16,10 @@ python3 caption_lint.py "${captions}" || fail=1
 if [ -n "${cards}" ]; then
   echo "== cards: ${cards} =="
   python3 check_cards.py "${cards}" || fail=1
+fi
+if [ -n "${approved}" ]; then
+  echo "== approvals: ${approved} =="
+  python3 approve.py verify ${approved} || fail=1
 fi
 if [ "${fail}" -ne 0 ]; then
   echo "RESULT: something failed - fix it before review"
