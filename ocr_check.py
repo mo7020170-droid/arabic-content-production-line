@@ -1,21 +1,24 @@
 #!/usr/bin/env python3
-"""ocr_check.py — بيقرا النص المرسوم على الكارت ويمسك الأرقام اللاتينية والأسعار والتليفونات.
+"""ocr_check.py — شبكة تانية **تحذيرية** على صورة الكارت. مش الفحص الأساسي، ومش بيعتمد ولا بيوقف نشر.
 
-ليه: check_cards.py بيقيس المقاس والفراغ والقص بس، مش بيقرا اللي مكتوب. رقم اتطبع على كارت ترويج
-عدّى من كل الفحوص ومسكته العين.
+الفحص الأساسي هو text_check.py على النص المصدر (حتمي). ده للأصول اللي مصدرها مش معانا.
 
-**حد صريح (مهم):** tesseract المركّب هنا إنجليزي بس (eng, osd). مفيش نموذج عربي.
-- بيمسك: أرقام لاتينية (٣ أرقام ورا بعض أو أكتر، أو رقم جنب $ £ € أو EGP/LE/USD)، وروابط (http, www, .com)، و@.
-- **مش بيقرا العربي**، وأرقام عربية-هندية (١٢٣) ما بيمسكهاش. النتيجة PASS معناها «ما لقيناش أرقام لاتينية»، مش «الكارت نضيف».
-- OCR بيغلط: ممكن يفوّت رقم صغير أو مزخرف. الفحص حاجز واحد من حواجز، مش بديل لعين ريم.
-- الثقة: بنتجاهل الكلمات اللي ثقتها تحت --min-conf (افتراضي 50) عشان العربي ما يطلّع هلوسة.
+بيقرا الصورة بـtesseract (ara+eng لو نموذج العربي موجود، وإلا eng بس، والمخرَج بيقول أنهي) ويدوّر على:
+أرقام (٣ ورا بعض أو أكتر)، وقت (٢:٤٢)، تاريخ (١٢/٥)، نسبة (50%)، رقم جنب عملة، روابط، @.
+الأرقام العربية-هندية بتتحوّل لعادية قبل المطابقة. بيعمل قراءتين (psm 6 على المقاس الأصلي، وpsm 11 على عرض 1600) ويدمج.
 
-الاستخدام: python3 ocr_check.py <ملف أو مجلد> [--min-conf 50] [--json]
-يرجع 1 لو لقى حاجة، 2 لو tesseract مش موجود (ما بنقولش PASS لو ما اتفحصش).
+تركيب العربي بدون root: نزّلي ara.traineddata من https://github.com/tesseract-ocr/tessdata_fast جوه مجلد فيه
+eng.traineddata وosd.traineddata، وحطي TESSDATA_PREFIX على المجلد. النموذج مش في المستودع (١.٤ ميجا).
+
+**حدود (مقاسة في docs/OCR-CHECK.md):** OCR بيغلط في الأرقام (٤٩ اتقرت ٢٩ و٥٩) وبيفوّت كروت كاملة بحسب الخط.
+رقم من رقمين لوحده من غير عملة/نسبة/وقت («99») **مش مغطى**. الخط الزخرفي بيقلل الدقة جدًا.
+
+المخرَج: SIGNALS-FOUND (لقى إشارة) أو NO-SIGNALS-FOUND (ما لقاش، ومش معناها إن الكارت سليم) أو SKIPPED/UNREADABLE.
+أكواد الخروج: 0 كل الملفات اتفحصت وما فيهاش إشارات. 1 لقى إشارة. 2 فيه ملف اتخطّى أو تالف أو مفيش ولا ملف اتفحص (حتى لو
+غيره سليم). 2 أقوى من 0 لكن 1 أقوى من 2 لو الاتنين.
+الاستخدام: python3 ocr_check.py <ملف أو مجلد> [--json]
 """
 import argparse
-import csv
-import io
 import json
 import os
 import re
@@ -26,73 +29,92 @@ import tempfile
 
 from PIL import Image
 
+AR_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
+CUR = r"(?:EGP|LE|L\.E|USD|جنيه|جنية|ج\.م|دولار|ريال|درهم)"
 PATTERNS = [
-    ("latin_digits", re.compile(r"\d{3,}")),
-    ("currency", re.compile(r"[$£€]\s*\d|\d\s*[$£€]|\b\d+\s*(EGP|LE|USD|L\.E)\b|\b(EGP|LE|USD)\s*\d", re.I)),
+    ("digits", re.compile(r"\d{3,}")),
+    ("percent", re.compile(r"\d+\s*[%٪﹪]|[%٪﹪]\s*\d+")),
+    ("time", re.compile(r"\b\d{1,2}\s*[:：]\s*\d{2}\b")),
+    ("date", re.compile(r"\b\d{1,2}\s*/\s*\d{1,2}(?:\s*/\s*\d{2,4})?\b")),
+    ("currency", re.compile(r"[$£€]\s*\d|\d\s*[$£€]|\d+\s*" + CUR + r"|" + CUR + r"\s*\d", re.I)),
     ("url", re.compile(r"https?://|www\.|\.(com|net|org|io|me)\b", re.I)),
     ("handle", re.compile(r"@\w{2,}")),
 ]
+SUPPORTED = (".png", ".jpg", ".jpeg")
 
 
-def ocr_words(path, min_conf=50):
+def langs():
+    r = subprocess.run(["tesseract", "--list-langs"], capture_output=True, text=True)
+    return "ara+eng" if "ara" in set(r.stdout.split()) else "eng"
+
+
+def _read_pass(img, psm, width, lang):
+    im = img
+    if width and im.width != width:
+        k = width / im.width
+        im = im.resize((int(im.width * k), int(im.height * k)), Image.LANCZOS)
+    with tempfile.TemporaryDirectory() as d:
+        p = os.path.join(d, "x.png"); im.save(p)
+        r = subprocess.run(["tesseract", p, "stdout", "-l", lang, "--psm", str(psm)], capture_output=True, text=True)
+    if r.returncode != 0:
+        raise RuntimeError("tesseract فشل: " + r.stderr.strip()[:150])
+    return r.stdout
+
+
+def ocr_text(path):
     if not shutil.which("tesseract"):
         raise RuntimeError("tesseract مش موجود")
     img = Image.open(path).convert("L")
-    if img.width < 1600:  # تكبير بيحسّن قراية الأرقام الصغيرة
-        k = 1600 / img.width
-        img = img.resize((int(img.width * k), int(img.height * k)), Image.LANCZOS)
-    with tempfile.TemporaryDirectory() as d:
-        p = os.path.join(d, "x.png"); img.save(p)
-        r = subprocess.run(["tesseract", p, "stdout", "-l", "eng", "--psm", "11", "tsv"], capture_output=True, text=True)
-    if r.returncode != 0:
-        raise RuntimeError("tesseract فشل: " + r.stderr.strip()[:150])
-    words = []
-    for row in csv.DictReader(io.StringIO(r.stdout), delimiter="\t", quoting=csv.QUOTE_NONE):
-        t = (row.get("text") or "").strip()
-        try:
-            c = float(row.get("conf", -1))
-        except ValueError:
-            c = -1
-        if t and c >= min_conf:
-            words.append((int(row["top"]), int(row["left"]), t))
-    words.sort()
-    return words
+    lang = langs()
+    return "\n".join([_read_pass(img, 6, None, lang), _read_pass(img, 11, 1600, lang)]).translate(AR_DIGITS), lang
 
 
-def scan(path, min_conf=50):
-    """-> list of (kind, matched_text). ببحث في كل كلمة، وفي النص المتجمّع."""
-    words = ocr_words(path, min_conf)
-    text = " ".join(w[2] for w in words)
+def scan(path):
+    text, lang = ocr_text(path)
     found = []
     for kind, rx in PATTERNS:
         for m in rx.finditer(text):
-            found.append((kind, m.group(0)))
-    return found, text
-
-
-def files_in(p):
-    if os.path.isfile(p):
-        return [p]
-    return sorted(os.path.join(p, f) for f in os.listdir(p) if f.lower().endswith((".png", ".jpg", ".jpeg")))
+            f = (kind, m.group(0))
+            if f not in found:
+                found.append(f)
+    return found, text, lang
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser()
-    ap.add_argument("path"); ap.add_argument("--min-conf", type=float, default=50); ap.add_argument("--json", action="store_true")
+    ap.add_argument("path"); ap.add_argument("--json", action="store_true")
     a = ap.parse_args(argv)
-    out = []; bad = 0
-    for f in files_in(a.path):
+    if os.path.isdir(a.path):
+        names = sorted(os.listdir(a.path)); files = [os.path.join(a.path, n) for n in names]
+    elif os.path.isfile(a.path):
+        files = [a.path]
+    else:
+        print("UNREADABLE مسار مش موجود:", a.path, file=sys.stderr); return 2
+    res = []
+    for f in files:
+        base = os.path.basename(f)
+        if not f.lower().endswith(SUPPORTED):
+            res.append({"file": f, "status": "SKIPPED", "why": "امتداد مش مدعوم (png/jpg/jpeg بس)"}); continue
         try:
-            found, text = scan(f, a.min_conf)
+            found, _, lang = scan(f)
         except RuntimeError as e:
             print("لم يُفحص:", e, file=sys.stderr); return 2
-        out.append({"file": f, "found": found, "ok": not found})
-        bad += bool(found)
-        if not a.json:
-            print(("FAIL " if found else "PASS ") + os.path.basename(f) + ("  " + "; ".join("%s=%r" % x for x in found) if found else "  (مفيش أرقام لاتينية؛ العربي مش مقروء)"))
+        except Exception as e:  # صورة تالفة: نكمّل باقي الملفات
+            res.append({"file": f, "status": "UNREADABLE", "why": "%s: %s" % (type(e).__name__, str(e)[:80])}); continue
+        res.append({"file": f, "status": "SIGNALS-FOUND" if found else "NO-SIGNALS-FOUND", "found": found, "lang": lang})
+    checked = [r for r in res if r["status"] in ("SIGNALS-FOUND", "NO-SIGNALS-FOUND")]
     if a.json:
-        print(json.dumps(out, ensure_ascii=False))
-    return 1 if bad else 0
+        print(json.dumps(res, ensure_ascii=False))
+    else:
+        for r in res:
+            tail = ("  " + "; ".join("%s=%r" % x for x in r["found"])) if r.get("found") else ("  " + r["why"] if r.get("why") else "")
+            print("%s %s%s" % (r["status"], os.path.basename(r["file"]), tail))
+        print("اتفحص %d، اتخطّى/تالف %d. (تحذيري: NO-SIGNALS-FOUND مش ضمان)" % (len(checked), len(res) - len(checked)))
+    if any(r["status"] == "SIGNALS-FOUND" for r in res):
+        return 1
+    if not checked or len(checked) != len(res):
+        return 2
+    return 0
 
 
 if __name__ == "__main__":

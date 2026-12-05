@@ -18,27 +18,50 @@ def card(path, lines):
 
 
 @pytest.mark.parametrize('lines,kind', [
-    ([('Call us now', 80), ('01220340676', 90)], 'latin_digits'),
+    ([('Call us now', 80), ('01220340676', 90)], 'digits'),
     ([('Offer', 80), ('250 EGP today', 90)], 'currency'),
     ([('Visit', 80), ('www.example.com', 80)], 'url'),
+    ([('Sale', 80), ('50% off', 100)], 'percent'),
 ])
 def test_planted_text_is_caught(tmp_path, lines, kind):
     p = tmp_path / 'c.png'; card(p, lines)
-    found, _ = ocr_check.scan(str(p))
-    assert kind in [k for k, _ in found]
+    assert kind in [k for k, _ in ocr_check.scan(str(p))[0]]
 
 
-def test_clean_card_passes(tmp_path):
+def test_clean_card_exits_zero_and_never_prints_pass(tmp_path, capsys):
     p = tmp_path / 'c.png'; card(p, [('Welcome to the shop', 80), ('Fresh and simple', 80)])
-    assert ocr_check.scan(str(p))[0] == []
+    assert ocr_check.main([str(p)]) == 0
+    out = capsys.readouterr().out
+    assert 'PASS' not in out and 'NO-SIGNALS-FOUND' in out
 
 
-def test_main_exit_codes(tmp_path):
+def test_signal_exit_one(tmp_path):
     p = tmp_path / 'c.png'; card(p, [('Call', 80), ('01220340676', 90)])
     assert ocr_check.main([str(p)]) == 1
 
 
-def test_arabic_digits_are_a_known_gap(tmp_path):
-    """توثيق حد: الأرقام العربية-الهندية مش مقروءة (مفيش نموذج عربي). لو الاختبار ده فشل يبقى الحد اتحسّن."""
-    p = tmp_path / 'c.png'; card(p, [('Call', 80), ('\u0660\u0661\u0662\u0662\u0660\u0663', 90)])
+def test_empty_dir_and_unsupported_only_are_not_zero(tmp_path, capsys):
+    assert ocr_check.main([str(tmp_path)]) == 2
+    (tmp_path / 'a.webp').write_bytes(b'RIFFxxxx')
+    assert ocr_check.main([str(tmp_path)]) == 2
+    assert 'SKIPPED a.webp' in capsys.readouterr().out
+    assert ocr_check.main([str(tmp_path / 'nope')]) == 2
+
+
+def test_corrupt_image_does_not_stop_the_folder(tmp_path, capsys):
+    (tmp_path / 'a_bad.png').write_bytes(b'not an image at all')
+    card(tmp_path / 'b_ok.png', [('Call', 80), ('01220340676', 90)])
+    rc = ocr_check.main([str(tmp_path)])
+    out = capsys.readouterr().out
+    assert rc == 1 and 'UNREADABLE a_bad.png' in out and 'SIGNALS-FOUND b_ok.png' in out
+
+
+def test_corrupt_plus_clean_is_two_not_zero(tmp_path):
+    (tmp_path / 'a_bad.png').write_bytes(b'junk')
+    card(tmp_path / 'b_ok.png', [('Welcome', 80), ('Fresh', 80)])
+    assert ocr_check.main([str(tmp_path)]) == 2
+
+
+def test_bare_two_digit_number_is_a_documented_gap(tmp_path):
+    p = tmp_path / 'c.png'; card(p, [('Only', 80), ('99', 120)])
     assert ocr_check.scan(str(p))[0] == []
