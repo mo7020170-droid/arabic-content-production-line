@@ -5,7 +5,7 @@ approvals.json is written by the reviewer only. Criteria live there, not in the 
  {"_banned_disclosure": ["old phrase", ...],            (must be a non-empty list)
   "<video sha256>": {
      "approved_by": "...", "approved_at": "...",
-     "desc_sha256": "...", "cover_sha256": "...",
+     "desc_sha256": "...", "cover_sha256": "..." or null (cover-less short; then no cover in the manifest),
      "disclosure_line": "exact first line of the description",
      "duration": 18.7, "width": 1080, "height": 1920, "fps": 30,
      "vcodec": "h264", "pix_fmt": "yuv420p", "acodec": "aac",
@@ -51,6 +51,8 @@ def main(mp, ap, allow_w=False):
         ck("video sha256 is in reviewer approvals", ap_e is not None, h)
         if ap_e:
             req = ["approved_by","approved_at","desc_sha256","cover_sha256","disclosure_line","duration","width","height","fps","vcodec","pix_fmt","acodec","lufs_min","lufs_max","tp_max","cover_width","cover_height"]
+            if ap_e.get("cover_sha256", 0) is None:
+                req = [k for k in req if k not in ("cover_width", "cover_height")]
             miss = [k for k in req if k not in ap_e]
             ck("approval entry has all required fields", not miss, ", ".join(miss))
             conf = [k for k in ap_e if k in m and m[k] != ap_e[k]]
@@ -96,16 +98,19 @@ def main(mp, ap, allow_w=False):
             ck("disclosure is first line", bool(lines) and lines[0].strip() == ap_e["disclosure_line"])
             bad = [b for b in (bl if isinstance(bl, list) else []) if b in t]
             ck("no old disclosure wording anywhere", not bad, ("found: " + ", ".join(bad)) if bad else "")
-        cp = os.path.join(base, m["cover"])
-        ck("cover exists", os.path.isfile(cp))
-        if os.path.isfile(cp):
-            ck("cover sha256 equals approved", ap_e is not None and sha(cp) == ap_e.get("cover_sha256"), sha(cp))
-            try:
-                from PIL import Image
-                sz = Image.open(cp).size
-                ck("cover dimensions", sz == (ap_e["cover_width"], ap_e["cover_height"]), f"{sz[0]}x{sz[1]}")
-            except Exception as ex:
-                ck("cover dimensions", False, str(ex)[:100])
+        if ap_e["cover_sha256"] is None:
+            ck("no cover (approved as cover-less)", "cover" not in m or not m["cover"], "manifest lists a cover but approval has none")
+        else:
+            cp = os.path.join(base, m.get("cover", ""))
+            ck("cover exists", os.path.isfile(cp))
+            if os.path.isfile(cp):
+                ck("cover sha256 equals approved", sha(cp) == ap_e["cover_sha256"], sha(cp))
+                try:
+                    from PIL import Image
+                    sz = Image.open(cp).size
+                    ck("cover dimensions", sz == (ap_e["cover_width"], ap_e["cover_height"]), f"{sz[0]}x{sz[1]}")
+                except Exception as ex:
+                    ck("cover dimensions", False, str(ex)[:100])
     except KeyError as ex:
         ck("manifest has required field", False, str(ex))
     return report(res)
