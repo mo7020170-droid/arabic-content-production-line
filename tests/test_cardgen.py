@@ -154,3 +154,19 @@ def test_chip_row_is_centred_and_58px_above_bar(tmp_path):
     while sum(a.getpixel((W // 2 - 300, y))) > 700:
         y -= 1
     assert abs((y + 1) - bb[3] - 58) <= 2
+
+
+def test_photo_box_does_not_overlap_chip_row(tmp_path):
+    from PIL import Image, ImageChops
+    photo = tmp_path / 'p.png'; Image.new('RGB', (900, 1600), (30, 30, 30)).save(photo)
+    ex = spec(tmp_path, {'episode': 'ح٩', 'time_chip': '٣:١٠ ص'}, 'ex.json')
+    chip_spec = spec(tmp_path, dict(BASE, episode='ح٩', time_chip='٣:١٠ ص'), 'c.json')
+    plain_spec = spec(tmp_path, BASE, 'b.json')
+    c0, p0, cp = tmp_path / 'c0.png', tmp_path / 'p0.png', tmp_path / 'cp.png'
+    assert run(['--card', chip_spec, '--expect', ex, '--out', str(c0)], PROMO).returncode == 0       # صف من غير صورة
+    assert run(['--card', plain_spec, '--out', str(p0)], PROMO).returncode == 0
+    assert run(['--card', chip_spec, '--expect', ex, '--photo', str(photo), '--out', str(cp)], PROMO).returncode == 0
+    chip = ImageChops.difference(Image.open(c0).convert('RGB'), Image.open(p0).convert('RGB')).getbbox()   # مكان الصف
+    a = Image.open(cp).convert('RGB')
+    region = [a.getpixel((x, y)) for y in range(chip[1] - 4, chip[3] + 4) for x in range(chip[0] - 4, chip[2] + 4)]
+    assert not any(sum(px) >= 750 for px in region), 'الصورة بتركب على صف الحلقة/الساعة'

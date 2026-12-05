@@ -269,6 +269,8 @@ def main():
     if a.photo:
         ph = Image.open(a.photo).convert('RGB')
         avail = cta_top - y - int(60 * SC)  # space left above the CTA strip
+        if card.get('time_chip') or card.get('episode'):
+            avail -= int(70 * SC)  # صف الحلقة/الساعة بياخد مكانه فوق البار، الصورة مبتركبش عليه
         box_w = min(int(760 * SC), W - int(240 * SC))
         box_h = min(int(420 * SC), avail)
         if box_h >= int(180 * SC):
