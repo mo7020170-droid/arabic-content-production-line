@@ -4,10 +4,12 @@
 2. No result promises (never "you will sell more").
 3. Unified digit style within one output (Arabic ٠١٢٣ or Latin 123, never mixed).
 4. No prices in captions or pins.
-5. Reels: music included, big legible text, CTA above y=1550 in 9:16, audio peak around -3 dBTP, mean -18..-14 dB.
+5. Reels: music included, big legible text, CTA above y=1550 in 9:16. Audio: target -14 LUFS, accepted -13 to -15.5 LUFS, true peak never above -2.0 dBTP. Reem measures loudness on the delivered file; the teams' own figures are not taken as given.
 6. Fonts: NotoSansArabic-Bold has no Latin letters and no "+" or "|" — strip them from titles.
 7. Arabic shaping via Pillow raqm with direction='rtl' — never arabic_reshaper/bidi.
 8. No publishing without the owner's explicit approval after human design review.
 9. Money or complaint comments: never reply from the brand account, escalate to the owner.
-10. KDP books: read the copyright page inside the finished PDF and match it against the Amazon AI declaration on all three axes - text, images, translation. They must agree before upload (docs/KDP-AI-DISCLOSURE.md).
-11. Video AI disclosure goes in the description, never on screen. First line of every description: `This video was made with AI tools.` If the description is in Arabic, put the Arabic sentence on the same line next to it: `الفيديو ده اتعمل بأدوات ذكاء اصطناعي.` Both together. Then set the upload metadata flag at upload. No disclosure bill burned into any video (owner's decision, 5 Dec 2026).
+
+10. AI disclosure goes in the description only, as the first line: `This video was made with AI tools.` + «الفيديو ده اتعمل بأدوات ذكاء اصطناعي.» Never on screen — no burned pill, badge or caption line in the video itself, and none in any template or preset used for new renders. A video that already shipped with a burned line is not re-uploaded to remove it.
+11. KDP books: read the copyright page inside the finished PDF and match it against the Amazon AI declaration on all three axes - text, images, translation. They must agree before upload (docs/KDP-AI-DISCLOSURE.md).
+12. Upload metadata flag: set the platform's AI-content metadata question at upload (YouTube Studio asks about altered or synthetic content). The description line does not replace it (owner's decision, 5 Dec 2026).
