@@ -34,6 +34,11 @@ LEDGER_FILE = os.environ.get('LEDGER_FILE') or os.path.join(HERE, 'ledger.jsonl'
 STATES = ['Pending', 'Assigned', 'In Progress', 'Under Review', 'Approved', 'Rejected', 'Failed', 'Completed']
 OPEN_STATES = {'Pending', 'Assigned', 'In Progress', 'Under Review'}
 
+# نسخة المخطط: كل سطر جديد بيبدأ بـ"schema": 2. السطور القديمة من غير الحقل معناها 1.
+SCHEMA = 2
+# فرق أكبر من كده بين ts و written_at = السطر اتكتب بعد الحدث (backfilled).
+BACKFILL_SECONDS = 60
+
 # الانتقالات المسموحة. أي انتقال مش موجود هنا بيترفض برسالة.
 TRANSITIONS = {
     'Pending': {'Assigned', 'In Progress', 'Failed'},
@@ -51,6 +56,23 @@ def _now():
     return datetime.now(timezone.utc).astimezone().isoformat(timespec='seconds')
 
 
+def _parse_ts(value):
+    try:
+        return datetime.fromisoformat(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def backfilled(event):
+    """محسوب وقت القراءة، مش مكتوب بإيد: السطر اتكتب بعد الحدث بفترة؟
+    None يعني مش معروف — سطر قديم من غير written_at."""
+    written = _parse_ts(event.get('written_at'))
+    happened = _parse_ts(event.get('ts'))
+    if written is None or happened is None:
+        return None
+    return abs((written - happened).total_seconds()) > BACKFILL_SECONDS
+
+
 def _read(path=None):
     path = path or LEDGER_FILE
     if not os.path.isfile(path):
@@ -59,10 +81,26 @@ def _read(path=None):
         return [json.loads(line) for line in f if line.strip()]
 
 
+def _stamp(event, recorded_by='', fallback=''):
+    """بيضيف written_at و recorded_by. الـfallback مسموح في created بس (صاحب المهمة)،
+    وفي move/approve/note الاسم مطلوب صريح — عشان محدش ينسب سطر لحد غلط بصمت."""
+    event['written_at'] = _now()
+    event['recorded_by'] = (recorded_by or fallback).strip() or None
+    return event
+
+
+def _require_recorder(recorded_by):
+    if not recorded_by.strip():
+        raise ValueError('اسم اللي كتب السطر مطلوب — --recorded-by '
+                         '(مش بنفترضه من صاحب الحدث)')
+    return recorded_by.strip()
+
+
 def _append(event, path=None):
     path = path or LEDGER_FILE
+    line = {'schema': SCHEMA, **event}
     with open(path, 'a', encoding='utf-8') as f:
-        f.write(json.dumps(event, ensure_ascii=False) + '\n')
+        f.write(json.dumps(line, ensure_ascii=False) + '\n')
 
 
 def tasks(events=None):
@@ -72,6 +110,9 @@ def tasks(events=None):
     for e in events:
         tid = e['task']
         t = out.setdefault(tid, {'id': tid, 'state': None, 'history': []})
+        e = dict(e)
+        e.setdefault('schema', 1)
+        e['backfilled'] = backfilled(e)
         t['history'].append(e)
         if e['event'] == 'created':
             t.update({k: e.get(k) for k in ('title', 'owner', 'role', 'due', 'channel', 'priority')})
@@ -95,7 +136,7 @@ def next_id(events):
     return f'T-{n:04d}'
 
 
-def add(title, owner, role='', due='', channel='', priority='normal', path=None):
+def add(title, owner, role='', due='', channel='', priority='normal', recorded_by='', path=None):
     if not title.strip():
         raise ValueError('عنوان المهمة مطلوب')
     if not owner.strip():
@@ -105,6 +146,7 @@ def add(title, owner, role='', due='', channel='', priority='normal', path=None)
     event = {'ts': _now(), 'event': 'created', 'task': tid, 'title': title.strip(),
              'owner': owner.strip(), 'role': role.strip(), 'due': due.strip(),
              'channel': channel.strip(), 'priority': priority, 'state': 'Pending'}
+    _stamp(event, recorded_by, fallback=owner.strip())
     _append(event, path)
     return tid
 
@@ -116,7 +158,7 @@ def _require(tid, path=None):
     return t
 
 
-def move(tid, to, by, role='', note='', path=None):
+def move(tid, to, by, role='', note='', recorded_by='', path=None):
     if to not in STATES:
         raise ValueError(f'حالة مش معروفة: {to} — المتاح: {", ".join(STATES)}')
     t = _require(tid, path)
@@ -128,23 +170,27 @@ def move(tid, to, by, role='', note='', path=None):
         raise ValueError('اسم اللي حرّك المهمة مطلوب')
     event = {'ts': _now(), 'event': 'moved', 'task': tid, 'from': current, 'to': to,
              'by': by.strip(), 'role': role.strip(), 'note': note.strip()}
+    _require_recorder(recorded_by)
+    _stamp(event, recorded_by)
     _append(event, path)
     return event
 
 
-def approve(tid, by, role='', note='', path=None):
+def approve(tid, by, role='', note='', basis='', recorded_by='', path=None):
     t = _require(tid, path)
     if t['state'] != 'Under Review':
         raise ValueError(f'الاعتماد بيحصل من حالة Under Review بس — المهمة دلوقتي {t["state"]}')
     if not by.strip() or not role.strip():
         raise ValueError('اسم المعتمد ودوره مطلوبين')
     event = {'ts': _now(), 'event': 'approved', 'task': tid, 'by': by.strip(),
-             'role': role.strip(), 'note': note.strip()}
+             'role': role.strip(), 'note': note.strip(), 'basis': basis.strip()}
+    _require_recorder(recorded_by)
+    _stamp(event, recorded_by)
     _append(event, path)
     return event
 
 
-def attach(tid, file_path, path=None):
+def attach(tid, file_path, recorded_by='', path=None):
     _require(tid, path)
     if not os.path.isfile(file_path):
         raise FileNotFoundError(f'ملف مش موجود: {file_path}')
@@ -155,13 +201,16 @@ def attach(tid, file_path, path=None):
             h.update(chunk)
     event = {'ts': _now(), 'event': 'attached', 'task': tid, 'path': file_path,
              'sha256': h.hexdigest(), 'bytes': os.path.getsize(file_path)}
+    _stamp(event, recorded_by)
     _append(event, path)
     return event
 
 
-def note(tid, by, text, path=None):
+def note(tid, by, text, recorded_by='', path=None):
     _require(tid, path)
     event = {'ts': _now(), 'event': 'noted', 'task': tid, 'by': by.strip(), 'text': text.strip()}
+    _require_recorder(recorded_by)
+    _stamp(event, recorded_by)
     _append(event, path)
     return event
 
@@ -188,17 +237,21 @@ def main():
 
     a = sub.add_parser('add'); a.add_argument('--title', required=True); a.add_argument('--owner', required=True)
     a.add_argument('--role', default=''); a.add_argument('--due', default=''); a.add_argument('--channel', default='')
-    a.add_argument('--priority', default='normal')
+    a.add_argument('--priority', default='normal'); a.add_argument('--recorded-by', default='')
 
     m = sub.add_parser('move'); m.add_argument('task'); m.add_argument('--to', required=True)
     m.add_argument('--by', required=True); m.add_argument('--role', default=''); m.add_argument('--note', default='')
+    m.add_argument('--recorded-by', default='')
 
     ap_ = sub.add_parser('approve'); ap_.add_argument('task'); ap_.add_argument('--by', required=True)
     ap_.add_argument('--role', required=True); ap_.add_argument('--note', default='')
+    ap_.add_argument('--basis', default=''); ap_.add_argument('--recorded-by', default='')
 
     at = sub.add_parser('attach'); at.add_argument('task'); at.add_argument('--file', required=True)
+    at.add_argument('--recorded-by', default='')
 
     n = sub.add_parser('note'); n.add_argument('task'); n.add_argument('--by', required=True); n.add_argument('--text', required=True)
+    n.add_argument('--recorded-by', default='')
 
     l = sub.add_parser('list'); l.add_argument('--open', action='store_true'); l.add_argument('--state')
     l.add_argument('--owner')
@@ -210,18 +263,18 @@ def main():
     args = ap.parse_args()
     try:
         if args.cmd == 'add':
-            print('اتضافت ' + add(args.title, args.owner, args.role, args.due, args.channel, args.priority))
+            print('اتضافت ' + add(args.title, args.owner, args.role, args.due, args.channel, args.priority, args.recorded_by))
         elif args.cmd == 'move':
-            e = move(args.task, args.to, args.by, args.role, args.note)
+            e = move(args.task, args.to, args.by, args.role, args.note, args.recorded_by)
             print(f'{args.task}: {e["from"]} ← {e["to"]} ({e["by"]})')
         elif args.cmd == 'approve':
-            e = approve(args.task, args.by, args.role, args.note)
+            e = approve(args.task, args.by, args.role, args.note, args.basis, args.recorded_by)
             print(f'{args.task}: اتاعتمد من {e["by"]} — {e["role"]} — {e["ts"]}')
         elif args.cmd == 'attach':
-            e = attach(args.task, args.file)
+            e = attach(args.task, args.file, args.recorded_by)
             print(f'{args.task}: اتعلّق {e["path"]} — {e["sha256"][:16]}…')
         elif args.cmd == 'note':
-            note(args.task, args.by, args.text); print(f'{args.task}: اتضافت ملاحظة')
+            note(args.task, args.by, args.text, args.recorded_by); print(f'{args.task}: اتضافت ملاحظة')
         elif args.cmd == 'list':
             ts = tasks()
             rows = [t for t in ts.values() if (not args.open or t['state'] in OPEN_STATES)

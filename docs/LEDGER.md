@@ -5,11 +5,11 @@
 
 ```bash
 python3 ledger.py add --title "حزمة قالب الأسبوع ١" --owner "رانيا" --role "تقني" --due 2026-12-04T11:00
-python3 ledger.py move T-0001 --to "In Progress" --by "رانيا" --role "تقني"
+python3 ledger.py move T-0001 --to "In Progress" --by "رانيا" --role "تقني" --recorded-by "رانيا"
 python3 ledger.py attach T-0001 --file out/post/card.png     # بيسجل البصمة
-python3 ledger.py move T-0001 --to "Under Review" --by "رانيا"
-python3 ledger.py approve T-0001 --by "ريم" --role "مراجعة المحتوى"
-python3 ledger.py move T-0001 --to "Completed" --by "رانيا"
+python3 ledger.py move T-0001 --to "Under Review" --by "رانيا" --recorded-by "رانيا"
+python3 ledger.py approve T-0001 --by "ريم" --role "مراجعة المحتوى" --basis "المراجعة النهائية" --recorded-by "رانيا"
+python3 ledger.py move T-0001 --to "Completed" --by "رانيا" --recorded-by "رانيا"
 python3 ledger.py list --open
 python3 ledger.py show T-0001
 python3 ledger.py summary        # ملخص يغذي تقرير الليل
@@ -22,6 +22,24 @@ python3 ledger.py summary        # ملخص يغذي تقرير الليل
 
 ## السجل append-only
 ملف `ledger.jsonl`، سطر JSON لكل حدث. مفيش تعديل ولا حذف — التصحيح حدث جديد، والتاريخ بيفضل كامل.
+
+## حقول كل سطر (schema 2)
+| الحقل | إيه ده |
+| --- | --- |
+| `schema` | نسخة المخطط، أول مفتاح في السطر. السطور القديمة من غير الحقل معناها `1`. |
+| `ts` | وقت الحدث نفسه. |
+| `written_at` | وقت كتابة السطر. لو بعيد عن `ts`، يبقى السطر اتكتب بعد الحدث. |
+| `recorded_by` | مين كتب السطر — مش لازم يكون صاحب الحدث (مثلًا: رانيا تسجل كلام حميدو). **مطلوب صريح في `move` و`approve` و`note`**: الأمر بيترفض من غيره، ومفيش افتراض من صاحب الحدث. في `add` بياخد صاحب المهمة، وفي `attach` بيفضل `null`. |
+| `basis` | على أحداث `approved` بس: أساس الاعتماد في حقل، مش جملة في `note`. |
+| `backfilled` | **محسوب وقت القراءة، مش مكتوب بإيد.** `true` لو الفرق بين `ts` و`written_at` أكبر من دقيقة، `null` للسطور القديمة اللي مفيهاش `written_at`. |
+
+كل الحقول الجديدة اختيارية، والسطور القديمة بتتقري زي ما هي.
+
+```bash
+python3 ledger.py approve T-0001 --by "حميدو" --role "النشر" \
+  --basis "رفع الكتاب بنفسه 2026-12-05 05:29" --recorded-by "رانيا"
+python3 ledger.py show T-0001     # كل حدث معاه backfilled محسوب
+```
 
 ## حدود الحقيقة (مهم)
 - السجل ده حقيقة **خط الإنتاج** بس: إيه اللي اتعمل، بإيه، ومين اعتمده.
