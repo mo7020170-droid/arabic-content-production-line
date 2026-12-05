@@ -11,6 +11,9 @@ approvals.json is written by the reviewer only. Criteria live there, not in the 
      "vcodec": "h264", "pix_fmt": "yuv420p", "acodec": "aac",
      "lufs_min": -15.5, "lufs_max": -13.0, "tp_max": -2.0,
      "cover_width": 1280, "cover_height": 720}}
+Hashes: write them typed, "sha256:<64hex>" or "md5:<32hex>" (sha256 is the base, md5 optional).
+Bare 64-hex is still read as sha256 (legacy, noted); a bare 32-hex is rejected as "hash type mismatch".
+A wrong hash type is reported as "hash type mismatch", never as "file changed".
 manifest.json: {"video": "...", "description": "...", "cover": "..."} (paths relative to it).
 A manifest key that also exists in the approval entry must be equal, else FAIL.
 Exit 0 = PASS, 1 = FAIL."""
@@ -22,6 +25,37 @@ def sha(path):
         for b in iter(lambda: f.read(1 << 20), b""):
             h.update(b)
     return h.hexdigest()
+
+def hexof(path, algo):
+    h = hashlib.new(algo)
+    with open(path, "rb") as f:
+        for b in iter(lambda: f.read(1 << 20), b""):
+            h.update(b)
+    return h.hexdigest()
+
+LEN = {"sha256": 64, "md5": 32}
+
+def parse_hash(v):
+    """-> (algo, hex, note). Typed: 'sha256:<64hex>' or 'md5:<32hex>'. Bare 64-hex = legacy sha256 (accepted, noted).
+    Bare 32-hex or anything else = ambiguous/invalid (algo None)."""
+    if not isinstance(v, str): return (None, "", "not a string")
+    m = re.fullmatch(r"(sha256|md5):([0-9a-fA-F]+)", v.strip())
+    if m:
+        a, x = m.group(1), m.group(2).lower()
+        if len(x) != LEN[a]:
+            return (None, x, f"hash type mismatch: labelled {a} but {len(x)} hex chars (expected {LEN[a]})")
+        return (a, x, "")
+    if re.fullmatch(r"[0-9a-fA-F]{64}", v.strip()): return ("sha256", v.strip().lower(), "legacy untyped 64-hex read as sha256")
+    if re.fullmatch(r"[0-9a-fA-F]{32}", v.strip()): return (None, v.strip().lower(), "hash type mismatch: untyped 32-hex (looks like md5); write md5:<hex> or give sha256:<hex>")
+    return (None, "", "hash type mismatch: not a typed hash (use sha256:<hex> or md5:<hex>)")
+
+def hcheck(path, expected):
+    """-> (ok, detail). Separates 'wrong hash type' from 'file changed'."""
+    a, x, note = parse_hash(expected)
+    if a is None: return (False, note)
+    got = hexof(path, a)
+    if got == x: return (True, f"{a}:{got}" + (f" ({note})" if note else ""))
+    return (False, f"file differs: {a} expected {x[:12]}... got {got[:12]}... (same hash type, so the file itself changed)")
 
 def sh(*a):
     return subprocess.run(a, capture_output=True, text=True)
@@ -47,8 +81,13 @@ def main(mp, ap, allow_w=False):
         ck("ASCII simple name", re.fullmatch(r"[A-Za-z0-9_.-]+", m["video"]) is not None, m["video"])
         if not os.path.isfile(vp):
             return report(res)
-        h = sha(vp); ap_e = ap_data.get(h)
-        ck("video sha256 is in reviewer approvals", ap_e is not None, h)
+        h = sha(vp); ap_e = ap_data.get("sha256:" + h) or ap_data.get(h)
+        why = "sha256:" + h
+        if ap_e is None:
+            hm = hexof(vp, "md5")
+            if any(k in (hm, "md5:" + hm) for k in ap_data):
+                why = "hash type mismatch: approvals lists this file by md5; gate keys by sha256:" + h + " (the file may be the same, reviewer must add the sha256 key)"
+        ck("video sha256 is in reviewer approvals", ap_e is not None, why)
         if ap_e:
             req = ["approved_by","approved_at","desc_sha256","cover_sha256","disclosure_line","duration","width","height","fps","vcodec","pix_fmt","acodec","lufs_min","lufs_max","tp_max","cover_width","cover_height"]
             if ap_e.get("cover_sha256", 0) is None:
@@ -93,18 +132,18 @@ def main(mp, ap, allow_w=False):
         dp = os.path.join(base, m["description"])
         ck("description exists", os.path.isfile(dp))
         if os.path.isfile(dp):
-            ck("description sha256 equals approved", ap_e is not None and sha(dp) == ap_e.get("desc_sha256"), sha(dp))
+            ok_, dt_ = hcheck(dp, ap_e.get("desc_sha256")); ck("description hash equals approved", ok_, dt_)
             t = open(dp, encoding="utf-8").read(); lines = t.splitlines()
             ck("disclosure is first line", bool(lines) and lines[0].strip() == ap_e["disclosure_line"])
             bad = [b for b in (bl if isinstance(bl, list) else []) if b in t]
             ck("no old disclosure wording anywhere", not bad, ("found: " + ", ".join(bad)) if bad else "")
         if ap_e["cover_sha256"] is None:
-            ck("no cover (approved as cover-less)", "cover" not in m or not m["cover"], "manifest lists a cover but approval has none")
+            ck("no cover (approved as cover-less)", "cover" not in m or not m["cover"], "approval has no cover")
         else:
             cp = os.path.join(base, m.get("cover", ""))
             ck("cover exists", os.path.isfile(cp))
             if os.path.isfile(cp):
-                ck("cover sha256 equals approved", sha(cp) == ap_e["cover_sha256"], sha(cp))
+                ok_, dt_ = hcheck(cp, ap_e["cover_sha256"]); ck("cover hash equals approved", ok_, dt_)
                 try:
                     from PIL import Image
                     sz = Image.open(cp).size
