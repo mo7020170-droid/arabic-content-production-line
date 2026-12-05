@@ -143,3 +143,31 @@ def test_cta_phone_declared_matches_and_assets_meta():
     assert 'declared_unverified' in [k for k, _ in tc.check_card(card, {})]
     other = dict(card, cta='اطلبه واتساب ٠١٢٣٤٥٦٧٨٩١')
     assert 'digit' in [k for k, _ in tc.check_card(other, {'cta_phone': '٢٠١٠٠٠٠٠٠٠٠٠'})]
+
+
+# --- ثقبي البوابة (مراجعة ريم 5 ديسمبر) ---
+def test_allow_as_string_is_invalid_not_per_char():
+    # قبل الإصلاح: allow='٥٠' كان بيتحول لحرفين مسموحين ويرجع فاضي
+    r = tc.check_card({'title': 'عرض ٥٠٠'}, {'allow': '٥٠'})
+    assert [k for k, _ in r] == ['invalid_expected']
+
+
+def test_allow_list_with_non_string_is_invalid():
+    r = tc.check_card({'title': 'حكاية'}, {'allow': ['٥٠', 5]})
+    assert [k for k, _ in r] == ['invalid_expected']
+
+
+def test_declared_field_missing_from_card_fails():
+    # قبل الإصلاح: السكريبت بيعلن time_chip والكارت من غيره = فاضي (سكوت)
+    r = tc.check_card({'title': 'حكاية'}, {'time_chip': '٣:١٠ ص'})
+    assert [k for k, _ in r] == ['declared_missing']
+
+
+def test_declared_field_present_and_matching_still_clean():
+    assert tc.check_card({'title': 'حكاية', 'time_chip': '٣:١٠ ص'}, {'time_chip': '٣:١٠ ص'}) == []
+
+
+def test_kind_text_is_checked_but_plain_token_passes():
+    assert tc.check_card({'title': 'حكاية', 'kind': 'series'}, {}) == []
+    r = tc.check_card({'title': 'حكاية', 'kind': 'عرض ٥٠٠'}, {})
+    assert r and all(k == 'digit' for k, _ in r)

@@ -77,7 +77,15 @@ def check_card(card, expected):
     if not isinstance(card, dict):
         return [("invalid", "card.json مش object")]
     expected = expected or {}
-    allow = [x for x in expected.get("allow", []) if isinstance(x, str)]
+    if not isinstance(expected, dict):
+        return [("invalid_expected", "expected لازم يبقى object")]
+    raw_allow = expected.get("allow", [])
+    if not isinstance(raw_allow, list) or not all(isinstance(x, str) for x in raw_allow):
+        return [("invalid_expected", "allow لازم يبقى list من النصوص، مش %s" % type(raw_allow).__name__)]
+    allow = list(raw_allow)
+    for f in DECLARED_FIELDS:
+        if f in expected and f not in card:
+            out.append(("declared_missing", "%s معلن من السكريبت (%r) والكارت مفيهوش الحقل ده" % (f, expected[f])))
     for f in DECLARED_FIELDS:
         if f in card:
             v = card[f]
@@ -88,6 +96,8 @@ def check_card(card, expected):
             else:
                 allow.append(v)
                 out += [(k, m) for k, m in check_text(v) if k != "digit"]
+    if isinstance(card.get("kind"), str):
+        out += [(k, "kind: %s" % m) for k, m in check_text(card["kind"])]
     for f, v in card.items():
         if f in DECLARED_FIELDS or f in META_FIELDS:
             continue
