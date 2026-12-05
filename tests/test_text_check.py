@@ -134,3 +134,12 @@ def test_cli_card_json_flag_prints_json(tmp_path, capsys):
 def test_kind_is_meta_not_body():
     assert tc.check_card({'title': 'حكاية', 'kind': 'cover'}, {}) == []
     assert tc.check_card({'title': 5}, {})[0][0] == 'invalid'
+
+
+def test_cta_phone_declared_matches_and_assets_meta():
+    card = {'name': 'ا', 'cta': 'اطلبه واتساب ٢٠١٠٠٠٠٠٠٠٠٠', 'cta_phone': '٢٠١٠٠٠٠٠٠٠٠٠', 'assets': {'photo': {'sha256': 'x'}}}
+    assert tc.check_card(card, {'cta_phone': '٢٠١٠٠٠٠٠٠٠٠٠'}) == []
+    assert 'declared_mismatch' in [k for k, _ in tc.check_card(card, {'cta_phone': '٢٠١٠٠٠٠٠٠٠٠١'})]
+    assert 'declared_unverified' in [k for k, _ in tc.check_card(card, {})]
+    other = dict(card, cta='اطلبه واتساب ٠١٢٣٤٥٦٧٨٩١')
+    assert 'digit' in [k for k, _ in tc.check_card(other, {'cta_phone': '٢٠١٠٠٠٠٠٠٠٠٠'})]

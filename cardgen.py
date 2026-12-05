@@ -2,9 +2,20 @@
 # cardgen.py — مولّد كروت دعائية 1080x1350 من كتالوج المتجر (مسودات للمراجعة فقط)
 # الاستخدام: python3 cardgen.py --name "اسم المنتج" --badge "الفئة" --hook "سطر الهوك" --out card.png --c1 "#1c1c1e" --c2 "#3a3a3c"
 import argparse
+import hashlib
+import json
 import os
 from PIL import Image, ImageDraw, ImageFont, features
 import fit_text
+import text_check
+
+# كل نص بيترسم لازم يعدّي من T() بحقل اسمه: مفيش dr.text خارجها (اختبار AST بيمسك ده).
+# DRAWN = اللي اترسم فعلًا (حقل، سطر). card.json بيتكتب منه ومن نفس القيم دي.
+DRAWN = []
+
+def T(dr, xy, text, field, **kw):
+    DRAWN.append((field, text))
+    dr.text(xy, text, **kw)
 
 import sys as _sys
 CTA = os.environ.get('CTA_PHONE')
@@ -20,7 +31,6 @@ CTA_TEXT = CTA_TEXT_OVERRIDE or ('\u0627\u0637\u0644\u0628\u0647 \u0648\u0627\u0
 # A public card must never carry a phone number: digits in the CTA strip get scraped and reused.
 # Order cards (the WhatsApp number is the whole point) pass --allow-digits; every other card type
 # fails loudly here instead of shipping a number by accident.
-HAS_DIGITS = any(ch.isdigit() for ch in CTA_TEXT)
 assert features.check('raqm'), "PIL raqm required"
 
 FONT_BOLD = "/usr/share/fonts/truetype/noto/NotoSansArabic-Bold.ttf"
@@ -66,15 +76,97 @@ def brand_row(img, dr, W, SC, brand, logo_path, ink=(255, 255, 255)):
         img.paste(lg, (int(x0), int(row_cy - size / 2)), mask)
         logo_x = x0 + size + gap
     if brand:
-        dr.text((logo_x + text_w, row_cy), brand, font=f, fill=ink, anchor='rm',
+        T(dr, (logo_x + text_w, row_cy), brand, 'brand', font=f, fill=ink, anchor='rm',
                 direction='rtl', language='ar')
     return int(96 * SC) + int(108 * SC)  # vertical space the brand row takes
 
+
+SPEC_ALIASES = {'title': 'name', 'line2': 'hook'}
+SPEC_KEYS = set(text_check.BODY_FIELDS) | {'time_chip', 'episode', 'kind', 'schema'}
+
+
+def build_card(a):
+    """card.json المقصود رسمه: المصدر الوحيد للنص. بيرجع (card, expected).
+    ard() بيتطبّق هنا قبل الفحص، فالنص اللي بيتفحص ويتكتب هو اللي بيترسم فعلًا."""
+    if a.card:
+        if a.name or a.badge or a.hook or a.brand:
+            _sys.exit('--card هو المصدر الوحيد للنص: متستخدمش --name/--badge/--hook/--brand معاه')
+        try:
+            with open(a.card, 'rb') as f:
+                spec = json.loads(f.read().decode('utf-8'))
+        except (OSError, ValueError) as ex:
+            _sys.exit('card spec ما اتقراش: %s' % ex)
+        if not isinstance(spec, dict):
+            _sys.exit('card spec لازم يكون object')
+        spec = {SPEC_ALIASES.get(k, k): v for k, v in spec.items()}
+        extra = sorted(set(spec) - SPEC_KEYS)
+        if extra:
+            _sys.exit('حقول مش معروفة في card spec (ما بنرسمش من حقل مش مفحوص): %s' % extra)
+    else:
+        spec = {'name': a.name, 'badge': a.badge, 'hook': a.hook}
+        if a.brand:
+            spec['brand'] = a.brand
+    for k in ('name', 'badge', 'hook'):
+        if not isinstance(spec.get(k), str) or not spec[k].strip():
+            _sys.exit('الحقل %s مطلوب (نص)' % k)
+    card = {k: spec[k] for k in spec if k != 'schema'}
+    for k in ('name', 'badge', 'hook'):
+        card[k] = ard(card[k])
+    card['cta'] = card.get('cta') or CTA_TEXT
+    phone = ard(CTA) if CTA else ''
+    expected = {}
+    if a.expect:
+        try:
+            with open(a.expect, 'rb') as f:
+                expected = json.loads(f.read().decode('utf-8'))
+        except (OSError, ValueError) as ex:
+            _sys.exit('expect ما اتقراش: %s' % ex)
+    if phone and phone in card['cta']:
+        card['cta_phone'] = phone          # رقم معلن: بيتقارن بالثابت (CTA_PHONE) حرف برقم
+        expected['cta_phone'] = phone
+    return card, expected
+
+
+def asset_info(path, drawn):
+    if not path:
+        return None
+    with open(path, 'rb') as f:
+        sha = hashlib.sha256(f.read()).hexdigest()
+    return {'file': os.path.basename(path), 'sha256': sha, 'drawn': drawn, 'text_checked': False}
+
+
+def write_card_json(a, card, expected, photo_drawn, W, H):
+    """بعد الحفظ: بيطابق اللي اترسم فعلًا (DRAWN) بالحقول، ويكتب card.json جنب الـPNG."""
+    by = {}
+    for f, t in DRAWN:
+        by.setdefault(f, []).append(t)
+    for f in by:
+        if f not in card:
+            _sys.exit('اترسم نص بحقل مش في card: %s' % f)
+    for f in list(text_check.BODY_FIELDS) + ['time_chip', 'episode']:
+        want = card.get(f)
+        if want and ' '.join(by.get(f, [])).split() != want.split():
+            _sys.exit('النص المرسوم للحقل %s مش هو اللي في card (مرسوم: %r)' % (f, by.get(f)))
+    texts = {f: card[f] for f in sorted(card) if f in text_check.BODY_FIELDS or f in ('time_chip', 'episode', 'cta_phone')}
+    out = dict(card)
+    out.update({'schema': 1, 'file': os.path.basename(a.out), 'size': '%dx%d' % (W, H),
+                'text_sha256': hashlib.sha256(json.dumps(texts, ensure_ascii=False, sort_keys=True).encode('utf-8')).hexdigest(),
+                'assets': {k: v for k, v in (('photo', asset_info(a.photo, photo_drawn)), ('logo', asset_info(a.logo, bool(a.logo)))) if v}})
+    bad = text_check.check_card(out, expected)
+    if bad:
+        _sys.exit('text_check رفض card.json المكتوب: ' + '; '.join('%s=%r' % x for x in bad))
+    jp = os.path.splitext(a.out)[0] + '.json'
+    with open(jp, 'w', encoding='utf-8') as f:
+        json.dump(out, f, ensure_ascii=False, indent=1, sort_keys=True)
+        f.write('\n')
+    print('card.json', jp)
+
+
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument('--name', required=True)
-    p.add_argument('--badge', required=True)
-    p.add_argument('--hook', required=True)
+    p.add_argument('--card', default=None, help='card spec JSON: المصدر الوحيد للنص (title/line2 بيتحوّلوا لـname/hook). مينفعش مع --name/--badge/--hook/--brand')
+    p.add_argument('--expect', default=None, help='JSON بقيم السكريبت المعلنة: {"time_chip": ..., "episode": ...}')
+    p.add_argument('--name'); p.add_argument('--badge'); p.add_argument('--hook')
     p.add_argument('--out', required=True)
     p.add_argument('--size', default='1080x1350', help='WxH, e.g. 1080x1350 or 1080x1080')
     p.add_argument('--photo', default=None, help='optional product photo to embed')
@@ -87,9 +179,15 @@ def main():
     p.add_argument('--c1', default='#1c1c1e')
     p.add_argument('--c2', default='#3a3a3c')
     a = p.parse_args()
-    if HAS_DIGITS and not a.allow_digits:
-        _sys.exit('CTA_TEXT must not contain digits (no phone numbers on public cards): ' + CTA_TEXT
-                  + ' — pass --allow-digits only for order cards')
+    if a.allow_digits:
+        print('تنبيه: --allow-digits ما بقاش له أثر. الرقم بيتسمح بس لو هو رقم الواتساب المعلن (cta_phone).', file=_sys.stderr)
+    card, expected = build_card(a)
+    bad = text_check.check_card(card, expected)
+    if bad:
+        _sys.exit('text_check رفض الكارت قبل الرسم، ما اترسمش حاجة: ' + '; '.join('%s=%r' % x for x in bad))
+    a.name, a.badge, a.hook, a.cta = card['name'], card['badge'], card['hook'], card['cta']
+    a.brand = card.get('brand')
+    DRAWN.clear()
     W, H = (int(x) for x in a.size.split('x'))
     SC = min(W / 1080.0, H / 1350.0)  # layout scale: bounded by BOTH axes so wide/narrow sizes stay in bounds
     cta_top = H - int(230 * SC) - max(0, a.cta_pad)
@@ -116,7 +214,6 @@ def main():
         dr = ImageDraw.Draw(img)
 
     # badge pill (RGBA overlay so translucency works, white text on top)
-    a.badge, a.name, a.hook = ard(a.badge), ard(a.name), ard(a.hook)
     bw = dr.textlength(a.badge, font=badge_f, direction='rtl', language='ar')
     pill_w, pill_h = bw + int(80 * SC), int(84 * SC)
     px, py = (W - pill_w) / 2, int(120 * SC) + brand_h
@@ -128,7 +225,7 @@ def main():
         od.rounded_rectangle([px, py, px + pill_w, py + pill_h], radius=int(42 * SC), fill=(255, 255, 255, 46), outline=(255, 255, 255, 255), width=2)
     img = Image.alpha_composite(img.convert('RGBA'), overlay).convert('RGB')
     dr = ImageDraw.Draw(img)
-    dr.text((W / 2, py + pill_h / 2), a.badge, font=badge_f, fill=ink, anchor='mm', direction='rtl', language='ar')
+    T(dr, (W / 2, py + pill_h / 2), a.badge, 'badge', font=badge_f, fill=ink, anchor='mm', direction='rtl', language='ar')
 
     # name + hook: measure the block and fit it between the badge and the CTA strip.
     # Lines are drawn from their top edge ('ma' anchor) with a fixed ascent+descent height,
@@ -159,14 +256,15 @@ def main():
             y += int(free * a.center_bias)  # tall sizes (story) get some air above, most of it below the block
 
     for ln in name_lines:
-        dr.text((W / 2, y), ln, font=name_f, fill=ink, anchor='ma', direction='rtl', language='ar')
+        T(dr, (W / 2, y), ln, 'name', font=name_f, fill=ink, anchor='ma', direction='rtl', language='ar')
         y += fit_text.line_height(name_f) + n_gap
     y += between - n_gap
 
     for ln in hook_lines:
-        dr.text((W / 2, y), ln, font=hook_f, fill=hook_ink, anchor='ma', direction='rtl', language='ar')
+        T(dr, (W / 2, y), ln, 'hook', font=hook_f, fill=hook_ink, anchor='ma', direction='rtl', language='ar')
         y += fit_text.line_height(hook_f) + h_gap
 
+    photo_drawn = False
     # optional product photo (rounded box between hook and CTA)
     if a.photo:
         ph = Image.open(a.photo).convert('RGB')
@@ -181,15 +279,33 @@ def main():
             od.rounded_rectangle([bx, by, bx + box_w, by + box_h], radius=int(30 * SC), fill=(255, 255, 255, 255))
             img = Image.alpha_composite(img.convert('RGBA'), overlay).convert('RGB')
             img.paste(ph, (bx + (box_w - ph.size[0]) // 2, by + (box_h - ph.size[1]) // 2))
+            photo_drawn = True
             dr = ImageDraw.Draw(img)
         else:
             print('warn: not enough room for the photo above the CTA strip; photo skipped')
 
+    # time_chip / episode: بيترسموا بس لو الكارت معلنهم (قيمتهم اتقارنت بالسكريبت في text_check)
+    tc, ep = card.get('time_chip'), card.get('episode')
+    if tc or ep:
+        chip_f = ImageFont.truetype(FONT_BOLD, max(24, int(36 * SC)))
+        cy = cta_top - int(56 * SC)
+        if tc and ep:
+            T(dr, (W * 0.66, cy), ep, 'episode', font=chip_f, fill=hook_ink, anchor='mm', direction='rtl', language='ar')
+            T(dr, (W * 0.34, cy), tc, 'time_chip', font=chip_f, fill=hook_ink, anchor='mm', direction='rtl', language='ar')
+        else:
+            T(dr, (W / 2, cy), ep or tc, 'episode' if ep else 'time_chip', font=chip_f, fill=hook_ink, anchor='mm', direction='rtl', language='ar')
     # CTA strip
     dr.rounded_rectangle([int(120 * SC), cta_top, W - int(120 * SC), cta_top + int(120 * SC)], radius=int(40 * SC), fill=pill_fill)
-    dr.text((W / 2, cta_top + int(60 * SC)), CTA_TEXT, font=cta_f, fill=pill_text, anchor='mm', direction='rtl', language='ar')
+    T(dr, (W / 2, cta_top + int(60 * SC)), a.cta, 'cta', font=cta_f, fill=pill_text, anchor='mm', direction='rtl', language='ar')
 
     img.save(a.out)
+    try:
+        write_card_json(a, card, expected, photo_drawn, W, H)
+    except SystemExit:
+        for f in (a.out, os.path.splitext(a.out)[0] + '.json'):
+            if os.path.exists(f):
+                os.remove(f)
+        raise
     print("saved", a.out)
 
 if __name__ == '__main__':

@@ -40,8 +40,8 @@ HIDDEN = set("\u200b\u200c\u200d\u2060\ufeff\u202a\u202b\u202c\u202d\u202e\u2066
 
 
 BODY_FIELDS = ("title", "line2", "name", "badge", "hook", "brand", "cta")
-DECLARED_FIELDS = ("time_chip", "episode")
-META_FIELDS = ("schema", "hash", "text_sha256", "size", "file", "kind")
+DECLARED_FIELDS = ("time_chip", "episode", "cta_phone")
+META_FIELDS = ("schema", "hash", "text_sha256", "size", "file", "kind", "assets")
 
 
 def _norm(s):
