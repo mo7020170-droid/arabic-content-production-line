@@ -51,3 +51,62 @@ def test_csv_columns(tmp_path):
     assert tc.main(['--csv', str(c), '--col', 'title', '--col', 'sub']) == 1
     with pytest.raises(SystemExit):
         tc.main(['--csv', str(c), '--col', 'nope'])
+
+
+# ---- النطاق: الحقول المعلنة والحرفيات المسموحة (قرار ريم) ----
+def test_approved_cover_text_is_clean_with_declared_literals():
+    assert tc.check_text('الساعة ٣:١٠ ص', allow=['٣:١٠ ص']) == []
+    assert tc.check_text('ح٩', allow=['ح٩']) == []
+    assert tc.check_text('الساعة ٣:١٠ ص') != [] and tc.check_text('ح٩') != []
+
+
+def test_digits_outside_the_allowed_literal_still_fail():
+    assert ('digit', '٥') in tc.check_text('ح٩ و٥٠٠', allow=['ح٩'])
+
+
+CARD = {'title': 'حكاية كل ليلة', 'line2': 'الساعة ٣:١٠ ص', 'kind': 'cover', 'time_chip': '٣:١٠ ص', 'episode': 'ح٩', 'cta': 'تابعنا'}
+
+
+def test_card_with_matching_declared_fields_is_clean():
+    card = dict(CARD, title='ح٩ حكاية')
+    assert tc.check_card(card, {'time_chip': '٣:١٠ ص', 'episode': 'ح٩'}) == []
+
+
+def test_declared_time_that_differs_from_script_is_rejected():
+    f = tc.check_card(CARD, {'time_chip': '٣:١١ ص', 'episode': 'ح٩'})
+    assert 'declared_mismatch' in [k for k, _ in f]
+
+
+def test_declared_field_without_expected_is_rejected():
+    assert 'declared_unverified' in [k for k, _ in tc.check_card(CARD, {'episode': 'ح٩'})]
+    assert 'declared_unverified' in [k for k, _ in tc.check_card(CARD, {})]
+
+
+def test_unknown_field_rejected_and_meta_allowed():
+    f = tc.check_card({'title': 'حكاية', 'secret': '٥٥٥'}, {})
+    assert ('unknown_field', 'secret') in f
+    assert tc.check_card({'title': 'حكاية', 'hash': 'sha256:ab', 'schema': 1}, {}) == []
+
+
+def test_body_digit_not_covered_by_declared_still_fails():
+    f = tc.check_card({'title': 'عرض ٥٠٠', 'time_chip': '٣:١٠ ص'}, {'time_chip': '٣:١٠ ص'})
+    assert 'digit' in [k for k, _ in f]
+
+
+def test_declared_value_with_url_is_still_flagged():
+    f = tc.check_card({'time_chip': 'www.x.com'}, {'time_chip': 'www.x.com'})
+    assert 'url' in [k for k, _ in f]
+
+
+def test_functions_return_lists_cli_returns_ints(tmp_path):
+    assert isinstance(tc.check_text('حكاية'), list) and isinstance(tc.check_card({}, {}), list)
+    c = tmp_path / 'c.json'; e = tmp_path / 'e.json'
+    c.write_text('{"title": "حكاية", "time_chip": "٣:١٠ ص"}', encoding='utf-8'); e.write_text('{"time_chip": "٣:١٠ ص"}', encoding='utf-8')
+    assert tc.main(['--card', str(c), '--expect', str(e)]) == 0
+    e.write_text('{"time_chip": "٣:١١ ص"}', encoding='utf-8')
+    assert tc.main(['--card', str(c), '--expect', str(e)]) == 1
+    assert tc.main(['--card', str(tmp_path / 'none.json')]) == 2
+
+
+def test_spelled_out_time_is_a_documented_gap():
+    assert tc.check_text('الساعة تلاتة') == []

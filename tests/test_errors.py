@@ -168,3 +168,25 @@ def test_migrate_renumbers_duplicates_dry_run_then_apply(db):
     assert len(errors.errors()) == 2
     assert any('.bak-' in n for n in os.listdir(os.path.dirname(errors.ERRORS_FILE)))
     assert errors.migrate(apply=True) == 0
+
+
+def test_migrate_crash_midway_leaves_original_untouched(db, monkeypatch):
+    mk(db)
+    line = open(errors.ERRORS_FILE, encoding='utf-8').read()
+    open(errors.ERRORS_FILE, 'a', encoding='utf-8').write(line)
+    before = open(errors.ERRORS_FILE, 'rb').read()
+    real = json.dumps
+    calls = {'n': 0}
+
+    def boom(*a, **k):
+        calls['n'] += 1
+        if calls['n'] == 2:
+            raise RuntimeError('crash')
+        return real(*a, **k)
+    monkeypatch.setattr(errors.json, 'dumps', boom)
+    with pytest.raises(RuntimeError):
+        errors.migrate(apply=True)
+    monkeypatch.setattr(errors.json, 'dumps', real)
+    assert open(errors.ERRORS_FILE, 'rb').read() == before          # الأصل سليم ومكانه
+    names = os.listdir(os.path.dirname(errors.ERRORS_FILE))
+    assert any('.bak-' in n for n in names)                          # النسخة اتعملت (copy مش move)

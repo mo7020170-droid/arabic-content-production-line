@@ -209,7 +209,7 @@ def resolve(eid, cause, by, direct=False):
 
 def migrate(apply=False):
     """يرقّم من جديد أي log مكرر الرقم (الأحداث اللي بعده بتتبع آخر log بالرقم ده)، ويعلّم السطر بـrenumbered_from وmigrated_at.
-    افتراضي dry-run. --apply: نسخة احتياطية .bak-<وقت> ثم استبدال ذرّي. بيرجع عدد الأرقام اللي اتغيرت."""
+    افتراضي dry-run. --apply: نسخة copy2 في .bak-<وقت>، وكتابة في .tmp + fsync ثم os.replace (لو وقعت في النص errors.jsonl الأصلي سليم). بيرجع عدد الأرقام اللي اتغيرت."""
     with _lock():
         _repair_tail()
         recs = _read()
@@ -226,12 +226,20 @@ def migrate(apply=False):
                 r["id"] = cur.get(r["id"], r["id"])
             out.append(r)
         if apply and changed:
+            import shutil
             bak = ERRORS_FILE + ".bak-" + datetime.now().strftime("%Y%m%dT%H%M%S")
-            os.replace(ERRORS_FILE, bak)
-            with open(ERRORS_FILE, "w", encoding="utf-8") as f:
+            shutil.copy2(ERRORS_FILE, bak)            # نسخة، مش نقل: errors.jsonl فضل مكانه
+            tmp = ERRORS_FILE + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
                 for r in out:
                     f.write(json.dumps(r, ensure_ascii=False) + "\n")
                 f.flush(); os.fsync(f.fileno())
+            os.replace(tmp, ERRORS_FILE)               # استبدال ذرّي
+            d = os.open(os.path.dirname(ERRORS_FILE) or ".", os.O_RDONLY)
+            try:
+                os.fsync(d)
+            finally:
+                os.close(d)
         return changed
 
 

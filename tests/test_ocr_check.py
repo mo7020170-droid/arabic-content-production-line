@@ -65,3 +65,22 @@ def test_corrupt_plus_clean_is_two_not_zero(tmp_path):
 def test_bare_two_digit_number_is_a_documented_gap(tmp_path):
     p = tmp_path / 'c.png'; card(p, [('Only', 80), ('99', 120)])
     assert ocr_check.scan(str(p))[0] == []
+
+
+def test_sale_style_words_next_to_numbers_are_not_currency():
+    rx = dict(ocr_check.PATTERNS)['currency']
+    for t in ['Big sale\n50% off', 'style 20', 'sample 5', 'smile 3', 'file 7']:
+        assert not rx.search(t)
+    for t in ['250 EGP', 'EGP 250', '50 LE', '$5', '50 USD']:
+        assert rx.search(t)
+
+
+def test_currency_does_not_cross_lines():
+    rx = dict(ocr_check.PATTERNS)['currency']
+    assert not rx.search('EGP\n250')
+
+
+def test_big_sale_50_off_card_has_no_currency_false_alarm(tmp_path):
+    p = tmp_path / 'c.png'; card(p, [('Big sale', 90), ('50% off', 100)])
+    kinds = [k for k, _ in ocr_check.scan(str(p))[0]]
+    assert 'currency' not in kinds and 'percent' in kinds

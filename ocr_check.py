@@ -30,13 +30,13 @@ import tempfile
 from PIL import Image
 
 AR_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
-CUR = r"(?:EGP|LE|L\.E|USD|جنيه|جنية|ج\.م|دولار|ريال|درهم)"
+CUR = r"(?:(?<![A-Za-z])(?:EGP|LE|L\.E|USD)(?![A-Za-z])|جنيه|جنية|ج\.م|دولار|ريال|درهم)"
 PATTERNS = [
     ("digits", re.compile(r"\d{3,}")),
     ("percent", re.compile(r"\d+\s*[%٪﹪]|[%٪﹪]\s*\d+")),
     ("time", re.compile(r"\b\d{1,2}\s*[:：]\s*\d{2}\b")),
     ("date", re.compile(r"\b\d{1,2}\s*/\s*\d{1,2}(?:\s*/\s*\d{2,4})?\b")),
-    ("currency", re.compile(r"[$£€]\s*\d|\d\s*[$£€]|\d+\s*" + CUR + r"|" + CUR + r"\s*\d", re.I)),
+    ("currency", re.compile(r"[$£€][ \t]*\d|\d[ \t]*[$£€]|\d+[ \t]*" + CUR + r"|" + CUR + r"[ \t]*\d")),
     ("url", re.compile(r"https?://|www\.|\.(com|net|org|io|me)\b", re.I)),
     ("handle", re.compile(r"@\w{2,}")),
 ]
