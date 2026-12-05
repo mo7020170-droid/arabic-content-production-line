@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Append one upload attempt to a JSONL log, error text verbatim.
-Usage: upload_log.py LOG.jsonl --file F.mp4 --session ID --step STEP --result ok|fail
+Usage: upload_log.py LOG.jsonl --file F.mp4 --session ID --step STEP --result ok|fail|started
           --loaded-size N [--approved-bytes N] [--approved-hash sha256:<hex>]
           [--error-file ERR.txt] [--tool-output-file OUT.txt]
 Hash rule is shared with slot_gate v3.3 (parse_hash imported from it): sha256:<64>, md5:<32>, or bare 64-hex
@@ -9,6 +9,8 @@ The log is opened for append (zero-byte write) BEFORE hashing and BEFORE anythin
 error_verbatim is only ever the text of --error-file; anything the script adds goes to gate_note.
 Rules enforced here, not by the person uploading:
  - result=fail requires --error-file (non-empty): no failed line without the verbatim reason.
+ - result=started writes the row before the file is handed to the page: no size, no error text,
+   size_match null. It is the row that shows an attempt was under way if the process dies mid-upload.
  - result=ok requires --loaded-size.
  - The line records bytes, loaded_size and size_match (loaded_size == bytes, and == approved_bytes when given).
    result=ok with size_match=false is refused (exit 3) and still logged as a fail line.
@@ -21,7 +23,7 @@ from slot_gate import parse_hash, hexof
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("log"); p.add_argument("--file", required=True); p.add_argument("--session", required=True)
-    p.add_argument("--step", required=True); p.add_argument("--result", required=True, choices=["ok", "fail"])
+    p.add_argument("--step", required=True); p.add_argument("--result", required=True, choices=["ok", "fail", "started"])
     p.add_argument("--loaded-size", type=int); p.add_argument("--approved-bytes", type=int)
     p.add_argument("--approved-hash"); p.add_argument("--error-file"); p.add_argument("--tool-output-file")
     a = p.parse_args()
@@ -40,7 +42,9 @@ def main():
     with open(a.file, "rb") as f:
         for b in iter(lambda: f.read(1 << 20), b""): h.update(b)
     size = os.path.getsize(a.file); got = "sha256:" + h.hexdigest()
-    match = a.loaded_size is not None and a.loaded_size == size and (a.approved_bytes is None or a.approved_bytes == size)
+    match = None if a.result == "started" else (
+        a.loaded_size is not None and a.loaded_size == size
+        and (a.approved_bytes is None or a.approved_bytes == size))
     ahm = None; notes = []
     if a.approved_hash is not None:
         alg, hx, note = parse_hash(a.approved_hash)

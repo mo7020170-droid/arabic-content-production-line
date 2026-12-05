@@ -75,3 +75,21 @@ def test_size_mismatch_ok_is_refused_and_logged_as_fail(tmp_path, vid):
     log = tmp_path / 'l.jsonl'
     r = run(base(log, f, '--result', 'ok', '--loaded-size', '999'))
     assert r.returncode == 3 and last(log)['result'] == 'fail' and last(log)['size_match'] is False
+
+
+def test_started_row_needs_no_size_and_no_error_file(tmp_path, vid):
+    f, _, _ = vid
+    log = tmp_path / 'l.jsonl'
+    r = run(base(log, f, '--result', 'started'))
+    assert r.returncode == 0
+    rec = last(log)
+    assert rec['result'] == 'started'
+    assert rec['loaded_size'] is None and rec['size_match'] is None and rec['error_verbatim'] is None
+
+
+def test_started_row_is_not_judged_by_size(tmp_path, vid):
+    f, _, _ = vid
+    log = tmp_path / 'l.jsonl'
+    r = run(base(log, f, '--result', 'started', '--approved-bytes', '999999'))
+    assert r.returncode == 0
+    assert last(log)['result'] == 'started', 'a started row is a fact, not a claim about the size'
