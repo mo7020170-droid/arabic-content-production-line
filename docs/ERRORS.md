@@ -3,16 +3,27 @@
 مكان واحد لكل خطأ: نصه **بالحرف** ومحاولاته وسببه لما يتثبت. الملف `errors.jsonl` append-only، مفيش تعديل ولا حذف.
 
 ```bash
-python3 errors.py log --where "youtube-upload" --error-file err.txt --file out/v.mp4 --session lease-1 --by رانيا   # -> E-0001
-python3 errors.py retry E-0001 --result fail --error-file err2.txt --session lease-2
+python3 errors.py log --where "youtube-upload" --error-file err.txt --file out/v.mp4 --session lease-1 [--task T-0001] [--by رانيا]   # -> E-0001
+python3 errors.py retry E-0001 --result fail --session lease-2 --error-file err2.txt
 python3 errors.py retry E-0001 --result ok --session lease-3
-python3 errors.py resolve E-0001 --cause "سبب مثبت" --by رانيا
+python3 errors.py resolve E-0001 --cause "سبب مثبت" --by رانيا                       # بعد recovered
+python3 errors.py resolve E-0001 --cause "مش هيتصلح: ..." --by رانيا --direct          # إغلاق مباشر من open
 python3 errors.py list --open
 python3 errors.py show E-0001
 ```
-- نص الخطأ بيتقرا من ملف، مش من سطر الأوامر. نص فاضي مرفوض.
-- `retry` بنتيجة fail لازم نص خطأ. `resolve` لازم سبب واسم اللي قرّر. السبب هنا بيتكتب لما يبقى مثبت، مش «مرجّح».
-- الحالات: open ← recovered (محاولة نجحت) ← resolved (سبب مكتوب).
-- مش بيعيد المحاولة ولا بيشغّل حاجة، ومش موصول بـ`ledger.py` ولا بـ`upload_log.py` تلقائيًا (ده بند الربط لاحقًا). `upload_log.py` ليه لوج محاولات خاص بيه للرفع.
-- هاش الملف بيتسجل بنوعه `sha256:`.
-- مجرَّب: ٦ اختبارات في `tests/test_errors.py`، والمجموع ٨٣ ناجح.
+
+## القواعد
+- **إلزامي في log:** `--file` (ملف موجود، بيتسجل مساره الكامل وهاشه `sha256:`)، و`--session` غير فاضي، ونص الخطأ. في retry: `--session` إلزامي، وfail لازم نص خطأ.
+- **نص الخطأ بالحرف:** بيتقرا من ملف كبايتات ويتفك UTF-8 **صارم**. أي بايتات مش UTF-8 = رفض (مفيش استبدال بـU+FFFD). فاضي = رفض.
+- **الحالات أحادية الاتجاه:** `open` ← `recovered` (محاولة ok) ← `resolved`. أي retry بعد resolved مرفوض، ومفيش رجوع لورا.
+- **الإغلاق المباشر (قرار ريم):** `resolve` من open مرفوض إلا بـ`--direct` وسبب صريح (زي «مش هيتصلح»). بيتسجل `direct_close: true` عشان يبان إنه اتقفل من غير ما محاولة تنجح.
+- **التوازي:** قفل `flock` حصري على قراءة الرقم وكتابة السطر. الرقم = أكبر رقم موجود + ١ جوه القفل. لو الملف فيه رقم متكرر القراءة بترفض (مفيش overwrite صامت).
+- **انهيار وسط الكتابة:** آخر سطر ناقص بيتخطّى في القراءة بتنبيه، وقبل أي كتابة جديدة بيتنقل لـ`errors.jsonl.torn` (مش بيتمسح) والملف بيتقص عند آخر سطر كامل. سطر تالف في **نص** الملف = رفض نكمّل.
+- **fsync** للملف بعد كل كتابة، وللمجلد عند أول إنشاء للملف.
+- رقم مش موجود = رسالة «مفيش خطأ بالرقم ده»، مش traceback.
+- مش بيعيد المحاولة ولا بيشغّل حاجة، ومش موصول بـ`ledger.py` ولا بـ`upload_log.py` تلقائيًا.
+
+## اللي اتجرّب (فعلًا)
+- ١٣ اختبار في `tests/test_errors.py`: النص بالحرف، الحقول الإلزامية، فاضي، غير UTF-8، ترتيب الحالات، retry بعد resolve، الإغلاق المباشر، retry لرقم مش موجود، سطر ناقص، سطر تالف في النص، رقم متكرر، و٢٤ عملية متوازية (٢٤ رقم فريد).
+- نفس تجربة ريم بالـCLI: ٢٤ `log` في نفس اللحظة ← ٢٤ سطر و٢٤ رقم فريد في `list`.
+- **غير مجرَّب:** fsync تحت انقطاع كهربا/جلسة حقيقي. التوازي مجرَّب على الجهاز ده بس (flock على نظام ملفات محلي، مش على شبكة).
