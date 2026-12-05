@@ -110,3 +110,27 @@ def test_functions_return_lists_cli_returns_ints(tmp_path):
 
 def test_spelled_out_time_is_a_documented_gap():
     assert tc.check_text('الساعة تلاتة') == []
+
+
+import json as _json
+import pytest as _pt
+
+
+@_pt.mark.parametrize('card', [{}, {'schema': 1, 'hash': 'abc', 'size': 10}, {'kind': 'cover'}, {'title': '  '}])
+def test_cli_card_without_body_text_exits_2(tmp_path, card, capsys):
+    p = tmp_path / 'c.json'; p.write_text(_json.dumps(card))
+    assert tc.main(['--card', str(p)]) == 2
+    assert tc.check_card(card, {}) == []
+
+
+def test_cli_card_json_flag_prints_json(tmp_path, capsys):
+    p = tmp_path / 'c.json'; p.write_text(_json.dumps({'title': 'حكاية'}))
+    assert tc.main(['--card', str(p), '--json']) == 0
+    assert _json.loads(capsys.readouterr().out)['status'] == 'CLEAR'
+    p.write_text(_json.dumps({'title': 'عرض ٥٠'}))
+    assert tc.main(['--card', str(p), '--json']) == 1
+
+
+def test_kind_is_meta_not_body():
+    assert tc.check_card({'title': 'حكاية', 'kind': 'cover'}, {}) == []
+    assert tc.check_card({'title': 5}, {})[0][0] == 'invalid'

@@ -84,3 +84,9 @@ def test_big_sale_50_off_card_has_no_currency_false_alarm(tmp_path):
     p = tmp_path / 'c.png'; card(p, [('Big sale', 90), ('50% off', 100)])
     kinds = [k for k, _ in ocr_check.scan(str(p))[0]]
     assert 'currency' not in kinds and 'percent' in kinds
+
+
+def test_lowercase_le_after_number_only():
+    rx = [r for k, r in ocr_check.PATTERNS if k == "currency"][0]
+    assert rx.search('250 le') and rx.search('250le')
+    assert not rx.search('le 250') and not rx.search('50 sale') and not rx.search('2 style')

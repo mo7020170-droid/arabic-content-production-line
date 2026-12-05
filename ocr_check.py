@@ -36,7 +36,7 @@ PATTERNS = [
     ("percent", re.compile(r"\d+\s*[%٪﹪]|[%٪﹪]\s*\d+")),
     ("time", re.compile(r"\b\d{1,2}\s*[:：]\s*\d{2}\b")),
     ("date", re.compile(r"\b\d{1,2}\s*/\s*\d{1,2}(?:\s*/\s*\d{2,4})?\b")),
-    ("currency", re.compile(r"[$£€][ \t]*\d|\d[ \t]*[$£€]|\d+[ \t]*" + CUR + r"|" + CUR + r"[ \t]*\d")),
+    ("currency", re.compile(r"[$£€][ \t]*\d|\d[ \t]*[$£€]|\d+[ \t]*" + CUR + r"|" + CUR + r"[ \t]*\d|\d[ \t]*le\b")),
     ("url", re.compile(r"https?://|www\.|\.(com|net|org|io|me)\b", re.I)),
     ("handle", re.compile(r"@\w{2,}")),
 ]

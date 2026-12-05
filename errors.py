@@ -230,11 +230,19 @@ def migrate(apply=False):
             bak = ERRORS_FILE + ".bak-" + datetime.now().strftime("%Y%m%dT%H%M%S")
             shutil.copy2(ERRORS_FILE, bak)            # نسخة، مش نقل: errors.jsonl فضل مكانه
             tmp = ERRORS_FILE + ".tmp"
-            with open(tmp, "w", encoding="utf-8") as f:
-                for r in out:
-                    f.write(json.dumps(r, ensure_ascii=False) + "\n")
-                f.flush(); os.fsync(f.fileno())
-            os.replace(tmp, ERRORS_FILE)               # استبدال ذرّي
+            try:
+                with open(tmp, "w", encoding="utf-8") as f:
+                    for r in out:
+                        f.write(json.dumps(r, ensure_ascii=False) + "\n")
+                    f.flush(); os.fsync(f.fileno())
+                shutil.copymode(ERRORS_FILE, tmp)      # نفس صلاحيات الأصلي
+                os.replace(tmp, ERRORS_FILE)           # استبدال ذرّي
+            except BaseException:
+                try:
+                    os.remove(tmp)                     # متسيبش .tmp مرمي
+                except OSError:
+                    pass
+                raise
             d = os.open(os.path.dirname(ERRORS_FILE) or ".", os.O_RDONLY)
             try:
                 os.fsync(d)

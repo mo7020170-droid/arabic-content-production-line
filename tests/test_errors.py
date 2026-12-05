@@ -190,3 +190,13 @@ def test_migrate_crash_midway_leaves_original_untouched(db, monkeypatch):
     assert open(errors.ERRORS_FILE, 'rb').read() == before          # الأصل سليم ومكانه
     names = os.listdir(os.path.dirname(errors.ERRORS_FILE))
     assert any('.bak-' in n for n in names)                          # النسخة اتعملت (copy مش move)
+    assert not any(n.endswith('.tmp') for n in names)               # .tmp اتشال
+
+
+def test_migrate_keeps_original_file_mode(db):
+    mk(db)
+    line = open(errors.ERRORS_FILE, encoding='utf-8').read()
+    open(errors.ERRORS_FILE, 'a', encoding='utf-8').write(line)
+    os.chmod(errors.ERRORS_FILE, 0o640)
+    errors.migrate(apply=True)
+    assert (os.stat(errors.ERRORS_FILE).st_mode & 0o777) == 0o640

@@ -4,7 +4,7 @@
 ليه: الكروت عندنا بلا أرقام في نص البودي. فحص النص نفسه حتمي: من غير OCR ولا ثقة ولا هلوسة. ده اللي بيوقف.
 ocr_check.py شبكة تانية تحذيرية للصور بس.
 
-**النطاق (مهم):** الفحص على **نصوص البودي** (title, line2, kind, name, badge, hook, brand, cta). في الخانات دي بيرفض:
+**النطاق (مهم):** الفحص على **نصوص البودي** (title, line2, name, badge, hook, brand, cta). في الخانات دي بيرفض:
   digit     أي حرف رقم (Unicode Nd): 0-9 ٠-٩ ۰-۹ وأرقام عرض كامل
   percent   % ٪ ﹪
   currency  علامة عملة (Sc) أو كلمة عملة (جنيه، ج.م، دولار، ريال، درهم، EGP, USD, LE)
@@ -39,9 +39,9 @@ PERCENT = re.compile(r"[%٪﹪]")
 HIDDEN = set("\u200b\u200c\u200d\u2060\ufeff\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069")
 
 
-BODY_FIELDS = ("title", "line2", "kind", "name", "badge", "hook", "brand", "cta")
+BODY_FIELDS = ("title", "line2", "name", "badge", "hook", "brand", "cta")
 DECLARED_FIELDS = ("time_chip", "episode")
-META_FIELDS = ("schema", "hash", "text_sha256", "size", "file")
+META_FIELDS = ("schema", "hash", "text_sha256", "size", "file", "kind")
 
 
 def _norm(s):
@@ -93,8 +93,15 @@ def check_card(card, expected):
             continue
         if f not in BODY_FIELDS:
             out.append(("unknown_field", f)); continue
+        if not isinstance(v, str):
+            out.append(("invalid", "%s مش نص" % f)); continue
         out += [(k, "%s: %s" % (f, m)) for k, m in check_text(v, allow=allow)]
     return out
+
+
+def has_body_text(card):
+    """True لو في حقل بودي واحد على الأقل فيه نص فعلي."""
+    return isinstance(card, dict) and any(isinstance(card.get(f), str) and card[f].strip() for f in BODY_FIELDS)
 
 
 def _lines(args):
@@ -132,8 +139,19 @@ def main(argv=None):
         except (OSError, ValueError) as e:
             print("لم يُفحص:", e, file=sys.stderr); return 2
         f = check_card(card, exp)
-        print(("FOUND " if f else "CLEAR ") + a.card + ("  " + "; ".join("%s=%r" % x for x in f) if f else ""))
-        return 1 if f else 0
+        empty = not has_body_text(card)
+        if a.json:
+            print(json.dumps({"where": a.card, "found": f, "checked": not empty,
+                              "status": "FOUND" if f else ("NOT_CHECKED" if empty else "CLEAR")}, ensure_ascii=False))
+        elif f:
+            print("FOUND " + a.card + "  " + "; ".join("%s=%r" % x for x in f))
+        elif empty:
+            print("لم يُفحص: مفيش حقل بودي فيه نص في " + a.card, file=sys.stderr)
+        else:
+            print("CLEAR " + a.card)
+        if f:
+            return 1
+        return 2 if empty else 0
     try:
         items = _lines(a)
     except UnicodeDecodeError:
