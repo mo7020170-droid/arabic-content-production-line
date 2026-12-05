@@ -41,6 +41,7 @@ PATTERNS = [
     ("handle", re.compile(r"@\w{2,}")),
 ]
 SUPPORTED = (".png", ".jpg", ".jpeg")
+NON_IMAGE = (".txt", ".md", ".json", ".csv", ".log")
 
 
 def langs():
@@ -93,6 +94,8 @@ def main(argv=None):
     res = []
     for f in files:
         base = os.path.basename(f)
+        if f.lower().endswith(NON_IMAGE):
+            res.append({"file": f, "status": "NOT-IMAGE", "why": "مش صورة (نص/بيانات)، مش داخل في الفحص"}); continue
         if not f.lower().endswith(SUPPORTED):
             res.append({"file": f, "status": "SKIPPED", "why": "امتداد مش مدعوم (png/jpg/jpeg بس)"}); continue
         try:
@@ -102,6 +105,7 @@ def main(argv=None):
         except Exception as e:  # صورة تالفة: نكمّل باقي الملفات
             res.append({"file": f, "status": "UNREADABLE", "why": "%s: %s" % (type(e).__name__, str(e)[:80])}); continue
         res.append({"file": f, "status": "SIGNALS-FOUND" if found else "NO-SIGNALS-FOUND", "found": found, "lang": lang})
+    res_img = [r for r in res if r["status"] != "NOT-IMAGE"]   # caption.txt/pack.md مش بتغيّر كود الخروج
     checked = [r for r in res if r["status"] in ("SIGNALS-FOUND", "NO-SIGNALS-FOUND")]
     if a.json:
         print(json.dumps(res, ensure_ascii=False))
@@ -109,10 +113,10 @@ def main(argv=None):
         for r in res:
             tail = ("  " + "; ".join("%s=%r" % x for x in r["found"])) if r.get("found") else ("  " + r["why"] if r.get("why") else "")
             print("%s %s%s" % (r["status"], os.path.basename(r["file"]), tail))
-        print("اتفحص %d، اتخطّى/تالف %d. (تحذيري: NO-SIGNALS-FOUND مش ضمان)" % (len(checked), len(res) - len(checked)))
+        print("اتفحص %d، اتخطّى/تالف %d. (تحذيري: NO-SIGNALS-FOUND مش ضمان)" % (len(checked), len(res_img) - len(checked)))
     if any(r["status"] == "SIGNALS-FOUND" for r in res):
         return 1
-    if not checked or len(checked) != len(res):
+    if not checked or len(checked) != len(res_img):
         return 2
     return 0
 

@@ -95,3 +95,17 @@ def test_lowercase_le_after_number_only():
 def test_le_match_shows_whole_number():
     rx = [r for k, r in ocr_check.PATTERNS if k == "currency"][0]
     assert rx.search('Total 250 le').group(0) == '250 le'
+
+
+def test_text_files_in_folder_do_not_flip_exit_code(tmp_path, capsys):
+    # قبل الإصلاح: caption.txt / pack.md جنب الكروت كانوا بيخلّوا الكود 2 كل مرة
+    card(tmp_path / 'c.png', [('Welcome to the shop', 80), ('Fresh and simple', 80)])
+    (tmp_path / 'caption.txt').write_text('x', encoding='utf-8'); (tmp_path / 'pack.md').write_text('y', encoding='utf-8')
+    assert ocr_check.main([str(tmp_path)]) == 0
+    assert 'NOT-IMAGE caption.txt' in capsys.readouterr().out
+
+
+def test_unsupported_image_format_still_exit_two_even_with_text_files(tmp_path):
+    card(tmp_path / 'c.png', [('Welcome to the shop', 80), ('Fresh and simple', 80)])
+    (tmp_path / 'caption.txt').write_text('x', encoding='utf-8'); (tmp_path / 'a.webp').write_bytes(b'x')
+    assert ocr_check.main([str(tmp_path)]) == 2
