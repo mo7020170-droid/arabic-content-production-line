@@ -136,3 +136,21 @@ def test_drawn_mismatch_is_caught(monkeypatch, tmp_path):
     cg.DRAWN.extend([('name', 'اسم'), ('badge', 'ب'), ('hook', 'ه')])
     with pytest.raises(SystemExit):
         cg.write_card_json(A, card, {}, False, 1080, 1350)             # حقل بلا رسم
+
+
+def test_chip_row_is_centred_and_58px_above_bar(tmp_path):
+    from PIL import Image, ImageChops
+    ex = spec(tmp_path, {'episode': 'ح٩', 'time_chip': '٣:١٠ ص'}, 'ex.json')
+    with_chip = tmp_path / 'w.png'; without = tmp_path / 'o.png'
+    assert run(['--card', spec(tmp_path, dict(BASE, episode='ح٩', time_chip='٣:١٠ ص')), '--expect', ex, '--out', str(with_chip)], PROMO).returncode == 0
+    assert run(['--card', spec(tmp_path, BASE, 'b.json'), '--out', str(without)], PROMO).returncode == 0
+    a, b = Image.open(with_chip).convert('RGB'), Image.open(without).convert('RGB')
+    bb = ImageChops.difference(a, b).getbbox()
+    assert abs((bb[0] + bb[2]) / 2 - a.width / 2) <= 1.0
+    W, H = a.size
+    y = H - 1
+    while sum(a.getpixel((W // 2 - 300, y))) <= 700:
+        y -= 1
+    while sum(a.getpixel((W // 2 - 300, y))) > 700:
+        y -= 1
+    assert abs((y + 1) - bb[3] - 58) <= 2

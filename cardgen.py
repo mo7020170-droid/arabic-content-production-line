@@ -287,13 +287,27 @@ def main():
     # time_chip / episode: بيترسموا بس لو الكارت معلنهم (قيمتهم اتقارنت بالسكريبت في text_check)
     tc, ep = card.get('time_chip'), card.get('episode')
     if tc or ep:
+        # صف واحد متمركز: الحلقة يمين (أول قراية في RTL) · نقطة دهبي · الساعة شمال.
+        # لونه أهدى من العنوان (كريمي ٧٥٪ فوق الخلفية) عشان شريط الـCTA يفضل أقوى حاجة تحت.
         chip_f = ImageFont.truetype(FONT_BOLD, max(24, int(36 * SC)))
-        cy = cta_top - int(56 * SC)
-        if tc and ep:
-            T(dr, (W * 0.66, cy), ep, 'episode', font=chip_f, fill=hook_ink, anchor='mm', direction='rtl', language='ar')
-            T(dr, (W * 0.34, cy), tc, 'time_chip', font=chip_f, fill=hook_ink, anchor='mm', direction='rtl', language='ar')
-        else:
-            T(dr, (W / 2, cy), ep or tc, 'episode' if ep else 'time_chip', font=chip_f, fill=hook_ink, anchor='mm', direction='rtl', language='ar')
+        chip_ink = hook_ink if light_bg else tuple(int(0.75 * c + 0.25 * b) for c, b in zip((240, 230, 205), c2_rgb))
+        gold = (201, 162, 39)
+        parts = [(f, t) for f, t in (('episode', ep), ('time_chip', tc)) if t]
+        kw = dict(font=chip_f, direction='rtl', language='ar')
+        widths = [dr.textlength(t, **kw) for _, t in parts]
+        dot_d, gap = max(6, int(10 * SC)), int(18 * SC)
+        total = sum(widths) + ((2 * gap + dot_d) if len(parts) == 2 else 0)
+        boxes = [dr.textbbox((0, 0), t, anchor='rm', **kw) for _, t in parts]
+        bottom = max(bx[3] for bx in boxes)
+        cy = cta_top - int(58 * SC) - bottom          # أسفل الحبر = ٥٨ بكسل (مقياس) فوق البار
+        x = (W + total) / 2                           # الحافة اليمين للوحدة كلها
+        for i, (f, t) in enumerate(parts):
+            T(dr, (x, cy), t, f, fill=chip_ink, anchor='rm', **kw)
+            x -= widths[i]
+            if i == 0 and len(parts) == 2:
+                x -= gap
+                dr.ellipse([x - dot_d, cy - dot_d / 2, x, cy + dot_d / 2], fill=gold)   # شكل، مش نص
+                x -= dot_d + gap
     # CTA strip
     dr.rounded_rectangle([int(120 * SC), cta_top, W - int(120 * SC), cta_top + int(120 * SC)], radius=int(40 * SC), fill=pill_fill)
     T(dr, (W / 2, cta_top + int(60 * SC)), a.cta, 'cta', font=cta_f, fill=pill_text, anchor='mm', direction='rtl', language='ar')
