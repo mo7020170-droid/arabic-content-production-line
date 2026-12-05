@@ -90,4 +90,7 @@
 
 **حدود:** (أ) الـrunner بيسلّم على صفحة التفاصيل، فإكمال الرفع (البيانات والنشر) بيفضل بإيد الشخص. (ب) محتاج `tools cloud_browser` والريبو على نفس الجهاز؛ التشغيل عند ياسمين (قرار جنة ١٢:٣٨)، مش عندي — عندي الريبو في مكان والمتصفح في مكان تاني. (ج) استعلامات فتح نافذة الرفع («Create»، «Upload videos») مبنية على واجهة Studio ومش متأكدة لحد التجربة الخاصة؛ لو ما لقتهم، بيوقف قبل أي رفع وبيبلّغ.
 
-**اختبارات:** `tests/test_upload_runner.py` (١٥ اختبار) و`tests/fake_browser.py` بيدّي إجابات المتصفح من سيناريو مكتوب. كل شرط ليه اختبار بيفشل لما الشرط يتشال من الكود (اتأكدت بمحو ٩ شروط على حدة). المجموع كله ٢٠٨.
+**اختبارات:** `tests/test_upload_runner.py` (١٨ اختبار) و`tests/fake_browser.py` بيدّي إجابات المتصفح من سيناريو مكتوب. كل شرط ليه اختبار؛ ريم أكدت إن ٦ منهم بيفشلوا لما الشرط يتشال من الكود. المجموع كله ٢١١.
+
+**أمر العدّ الأسبوعي (كل أحد، رانيا):** `jq -s 'group_by([.session,.step]) | {started: ([.[]|map(select(.result=="started"))|length]|add // 0), open: ([.[]|select(.[-1].result=="started")]|length), ok: ([.[]|map(select(.result=="ok"))|length]|add // 0), ok_size_match: ([.[]|map(select(.result=="ok" and .size_match==true))|length]|add // 0)}' upload-attempts.jsonl`
+المطلوب: `open` = ٠، و`ok_size_match` = `ok`. الأمر بيبص على **آخر صف** لكل (جلسة، خطوة): لو `started` يبقى مفتوح. متثبت باختبار على خمس حالات (`tests/test_upload_count.py`): started→ok، started لوحده، started→fail، started→fail→started (مفتوح)، started→fail→started→ok. الصيغة القديمة كانت بتعدّي حالة started→fail→started كأنها مقفولة. على لوج حقيقي ما اتجربش لأنه لسه مش موجود.
