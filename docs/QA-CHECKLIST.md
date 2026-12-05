@@ -9,3 +9,4 @@
 7. Arabic shaping via Pillow raqm with direction='rtl' — never arabic_reshaper/bidi.
 8. No publishing without the owner's explicit approval after human design review.
 9. Money or complaint comments: never reply from the brand account, escalate to the owner.
+10. KDP books: read the copyright page inside the finished PDF and match it against the Amazon AI declaration on all three axes - text, images, translation. They must agree before upload (docs/KDP-AI-DISCLOSURE.md).

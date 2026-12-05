@@ -33,6 +33,8 @@ The scripts unify Arabic digits (٠١٢٣) and strip Latin glyphs and `|` from c
 - docs/APPROVALS.md — how a file gets fingerprinted and signed off by a named person.
 - docs/LEDGER.md — the one task ledger, its states, and what it does and does not record.
 - docs/NOT-BUILDING.md — what we deliberately do not build, with the reason and the condition that would reopen each item.
+- docs/KDP-AI-DISCLOSURE.md — the AI disclosure rule: the copyright page inside the book must say the same thing we declare to Amazon on text, images and translation.
+- docs/KDP-PUBLICATIONS.md — every KDP book uploaded, with the declaration that went with it.
 
 ## Checks
 
