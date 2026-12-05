@@ -37,6 +37,7 @@ def main(mp, ap, allow_w=False):
         ap_data = json.load(open(ap, encoding="utf-8"))
     except Exception as e:
         ck("approvals file readable", False, str(e)[:120]); return report(res)
+    ck("not running as root", os.geteuid() != 0, "run as an unprivileged user")
     ck("approvals file read-only (or --allow-writable-approvals)", allow_w or not os.access(ap, os.W_OK))
     bl = ap_data.get("_banned_disclosure")
     ck("banned-disclosure list present and non-empty", isinstance(bl, list) and len(bl) > 0 and all(isinstance(x, str) and x.strip() for x in bl))
