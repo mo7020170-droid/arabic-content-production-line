@@ -5,8 +5,8 @@
 وبيشغّل cardgen.py بنفس ألوان القالب، ويكتب كابشن مسودة: بلا أسعار، أرقام عربية، ٣ هاشتاجات.
 
 الاستخدام:
-  CTA_PHONE=201204190547 python3 template_pack.py <template_dir> <outdir>
-  CTA_PHONE=201204190547 python3 template_pack.py --all <templates_root> <outdir>
+  CTA_PHONE=201000000000 python3 template_pack.py <template_dir> <outdir>
+  CTA_PHONE=201000000000 python3 template_pack.py --all <templates_root> <outdir>
 
 المخرجات: card.png + caption.txt + pack.md جوه <outdir>
 """
