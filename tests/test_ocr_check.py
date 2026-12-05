@@ -90,3 +90,8 @@ def test_lowercase_le_after_number_only():
     rx = [r for k, r in ocr_check.PATTERNS if k == "currency"][0]
     assert rx.search('250 le') and rx.search('250le')
     assert not rx.search('le 250') and not rx.search('50 sale') and not rx.search('2 style')
+
+
+def test_le_match_shows_whole_number():
+    rx = [r for k, r in ocr_check.PATTERNS if k == "currency"][0]
+    assert rx.search('Total 250 le').group(0) == '250 le'
