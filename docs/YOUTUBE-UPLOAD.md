@@ -94,3 +94,5 @@
 
 **أمر العدّ الأسبوعي (كل أحد، رانيا):** `jq -s 'group_by([.session,.step]) | {started: ([.[]|map(select(.result=="started"))|length]|add // 0), open: ([.[]|select(.[-1].result=="started")]|length), ok: ([.[]|map(select(.result=="ok"))|length]|add // 0), ok_size_match: ([.[]|map(select(.result=="ok" and .size_match==true))|length]|add // 0)}' upload-attempts.jsonl`
 المطلوب: `open` = ٠، و`ok_size_match` = `ok`. الأمر بيبص على **آخر صف** لكل (جلسة، خطوة): لو `started` يبقى مفتوح. متثبت باختبار على خمس حالات (`tests/test_upload_count.py`): started→ok، started لوحده، started→fail، started→fail→started (مفتوح)، started→fail→started→ok. الصيغة القديمة كانت بتعدّي حالة started→fail→started كأنها مقفولة. على لوج حقيقي ما اتجربش لأنه لسه مش موجود.
+
+**تنبيه تنفيذ (ملاحظة ريم):** `tests/test_upload_count.py` بيسحب سطر الـjq ده من الدوكس وبينفّذه بـ`shell=True`. يعني أي حاجة بتتكتب جوه الأمر في الدوكس **بتتنفذ** وقت تشغيل الاختبارات. أي تعديل على السطر ده لازم يتراجع زي الكود.
