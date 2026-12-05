@@ -149,10 +149,13 @@ def test_chip_row_is_centred_and_58px_above_bar(tmp_path):
     assert abs((bb[0] + bb[2]) / 2 - a.width / 2) <= 1.0
     W, H = a.size
     y = H - 1
-    while sum(a.getpixel((W // 2 - 300, y))) <= 700:
+    # حلقتين محدودتين: لو الكارت اتغير والمسح ما لقيش حاجة، الاختبار يفشل بدل ما يهنّج أو يطلع IndexError
+    while y > 0 and sum(a.getpixel((W // 2 - 300, y))) <= 700:
         y -= 1
-    while sum(a.getpixel((W // 2 - 300, y))) > 700:
+    assert y > 0, 'ما لقيتش بار فاتح تحت صف الشيب'
+    while y > 0 and sum(a.getpixel((W // 2 - 300, y))) > 700:
         y -= 1
+    assert y > 0, 'ما لقيتش حافة صف الشيب'
     assert abs((y + 1) - bb[3] - 58) <= 2
 
 
