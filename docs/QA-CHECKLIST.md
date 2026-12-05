@@ -10,3 +10,4 @@
 8. No publishing without the owner's explicit approval after human design review.
 9. Money or complaint comments: never reply from the brand account, escalate to the owner.
 10. KDP books: read the copyright page inside the finished PDF and match it against the Amazon AI declaration on all three axes - text, images, translation. They must agree before upload (docs/KDP-AI-DISCLOSURE.md).
+11. Video AI disclosure goes in the description, never on screen. First line of every description: `This video was made with AI tools.` If the description is in Arabic, put the Arabic sentence on the same line next to it: `الفيديو ده اتعمل بأدوات ذكاء اصطناعي.` Both together. Then set the upload metadata flag at upload. No disclosure bill burned into any video (owner's decision, 5 Dec 2026).
