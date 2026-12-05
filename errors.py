@@ -74,7 +74,11 @@ def _read():
         if not l.strip():
             continue
         try:
-            out.append(json.loads(l.decode("utf-8")))
+            rec = json.loads(l.decode("utf-8"))
+            if not (isinstance(rec, dict) and rec.get("event") in ("log", "retry", "resolve")
+                    and isinstance(rec.get("id"), str) and re.fullmatch(r"E-\d+", rec["id"])):
+                die("سطر رقم %d مش بصيغة سجل صالحة (event/id)" % (i + 1))
+            out.append(rec)
         except (ValueError, UnicodeDecodeError):
             if i == len(lines) - 1 and not complete:
                 print("تنبيه: آخر سطر ناقص (انهيار وسط الكتابة) اتخطّى", file=sys.stderr)
@@ -122,16 +126,28 @@ def _sha(path):
     return "sha256:" + h.hexdigest()
 
 
+ORPHANS = []
+
+
+def orphans():
+    """أحداث retry/resolve لرقم مالوش log. بتظهر في list وshow، مش بتتجاهل بصمت."""
+    ORPHANS.clear(); errors()
+    return list(ORPHANS)
+
+
 def errors(events=None):
     """الحالة من الأحداث. رقم متكرر = رفض (مفيش overwrite صامت). الحالات أحادية الاتجاه."""
     out = {}
+    ORPHANS.clear()
     for e in (_read() if events is None else events):
         if e["event"] == "log":
             if e["id"] in out:
                 die("الرقم %s متكرر في السجل: السجل فيه تصادم، مش هنخزّن فوقه" % e["id"])
             out[e["id"]] = {**e, "attempts": [{"n": 1, "ts": e["ts"], "result": "fail", "error": e["error"], "session": e.get("session")}],
                             "status": "open", "cause": None, "direct_close": False}
-        elif e["id"] in out:
+        elif e["id"] not in out:
+            ORPHANS.append(e)
+        else:
             x = out[e["id"]]
             if e["event"] == "retry":
                 x["attempts"].append({"n": len(x["attempts"]) + 1, "ts": e["ts"], "result": e["result"], "error": e.get("error"),
@@ -191,6 +207,34 @@ def resolve(eid, cause, by, direct=False):
         return _append({"event": "resolve", "id": eid, "cause": cause, "by": by, "direct": bool(direct and x["status"] == "open")})
 
 
+def migrate(apply=False):
+    """يرقّم من جديد أي log مكرر الرقم (الأحداث اللي بعده بتتبع آخر log بالرقم ده)، ويعلّم السطر بـrenumbered_from وmigrated_at.
+    افتراضي dry-run. --apply: نسخة احتياطية .bak-<وقت> ثم استبدال ذرّي. بيرجع عدد الأرقام اللي اتغيرت."""
+    with _lock():
+        _repair_tail()
+        recs = _read()
+        seen, cur, changed, out = set(), {}, 0, []
+        nxt = max([int(r["id"][2:]) for r in recs if r["event"] == "log"], default=0)
+        for r in recs:
+            r = dict(r)
+            if r["event"] == "log":
+                old = r["id"]
+                if old in seen:
+                    nxt += 1; r["id"] = "E-%04d" % nxt; r["renumbered_from"] = old; r["migrated_at"] = _now(); changed += 1
+                seen.add(r["id"]); cur[old] = r["id"]
+            else:
+                r["id"] = cur.get(r["id"], r["id"])
+            out.append(r)
+        if apply and changed:
+            bak = ERRORS_FILE + ".bak-" + datetime.now().strftime("%Y%m%dT%H%M%S")
+            os.replace(ERRORS_FILE, bak)
+            with open(ERRORS_FILE, "w", encoding="utf-8") as f:
+                for r in out:
+                    f.write(json.dumps(r, ensure_ascii=False) + "\n")
+                f.flush(); os.fsync(f.fileno())
+        return changed
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(); s = p.add_subparsers(dest="cmd", required=True)
     a = s.add_parser("log"); a.add_argument("--where", required=True); a.add_argument("--error-file", required=True)
@@ -203,6 +247,7 @@ def main(argv=None):
     v.add_argument("--direct", action="store_true")
     l = s.add_parser("list"); l.add_argument("--open", action="store_true")
     w = s.add_parser("show"); w.add_argument("id")
+    m = s.add_parser("migrate"); m.add_argument("--apply", action="store_true")
     x = p.parse_args(argv)
     if x.cmd == "log": print(log(x.where, x.error_file, x.file, x.session, x.task, x.by))
     elif x.cmd == "retry": retry(x.id, x.result, x.session, x.error_file, x.note); print("retry مسجّل", x.id)
@@ -211,9 +256,13 @@ def main(argv=None):
         for i, e in errors().items():
             if not x.open or e["status"] == "open":
                 print(i, e["status"], e["where"], "محاولات:", len(e["attempts"]))
+        for o in orphans():
+            print("تحذير: حدث يتيم", o["event"], o["id"], "(مفيش log بالرقم ده)", file=sys.stderr)
     elif x.cmd == "show":
         e = errors().get(x.id) or die("مفيش خطأ بالرقم ده: " + x.id)
         print(json.dumps(e, ensure_ascii=False, indent=2))
+    elif x.cmd == "migrate":
+        n = migrate(x.apply); print(("اتغيّر " if x.apply else "هيتغيّر (dry-run) ") + str(n) + " رقم")
     return 0
 
 

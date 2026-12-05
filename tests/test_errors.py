@@ -115,11 +115,8 @@ def test_corrupt_middle_line_refuses(db):
     mk(db)
     with open(errors.ERRORS_FILE, 'ab') as f:
         f.write(b'not json\n')
-    mk_ok = False
     with pytest.raises(SystemExit):
         errors.errors()
-        mk_ok = True
-    assert not mk_ok
 
 
 def test_duplicate_id_in_file_refused_not_overwritten(db):
@@ -141,3 +138,33 @@ def test_parallel_logs_get_unique_ids(db):
     ids = [l['id'] for l in lines]
     assert len(ids) == 24 and len(set(ids)) == 24
     assert len(errors.errors()) == 24
+
+
+def test_orphan_events_are_reported_not_ignored(db):
+    mk(db)
+    with open(errors.ERRORS_FILE, 'a', encoding='utf-8') as f:
+        f.write(json.dumps({'schema': 2, 'ts': 't', 'event': 'retry', 'id': 'E-0099', 'result': 'ok', 'session': 's'}) + '\n')
+    errors.errors()
+    assert [o['id'] for o in errors.orphans()] == ['E-0099']
+
+
+@pytest.mark.parametrize('bad', [{'id': 'E-0001'}, {'event': 'log'}, {'event': 'zzz', 'id': 'E-0001'}, {'event': 'log', 'id': 'x'}, []])
+def test_read_validates_id_and_event(db, bad):
+    open(errors.ERRORS_FILE, 'w', encoding='utf-8').write(json.dumps(bad) + '\n')
+    with pytest.raises(SystemExit):
+        errors._read()
+
+
+def test_migrate_renumbers_duplicates_dry_run_then_apply(db):
+    mk(db)
+    line = open(errors.ERRORS_FILE, encoding='utf-8').read()
+    open(errors.ERRORS_FILE, 'a', encoding='utf-8').write(line)
+    assert errors.migrate() == 1 and line * 2 == open(errors.ERRORS_FILE, encoding='utf-8').read()  # dry-run ما بيغيّرش
+    assert errors.migrate(apply=True) == 1
+    ids = [json.loads(l)['id'] for l in open(errors.ERRORS_FILE, encoding='utf-8')]
+    assert ids == ['E-0001', 'E-0002']
+    rec = json.loads(open(errors.ERRORS_FILE, encoding='utf-8').read().splitlines()[1])
+    assert rec['renumbered_from'] == 'E-0001' and rec['migrated_at']
+    assert len(errors.errors()) == 2
+    assert any('.bak-' in n for n in os.listdir(os.path.dirname(errors.ERRORS_FILE)))
+    assert errors.migrate(apply=True) == 0
